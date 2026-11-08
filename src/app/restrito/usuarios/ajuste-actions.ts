@@ -193,8 +193,8 @@ async function realizarSaqueAssistido(
   // taxaAntecipacao, não num tipo de saque próprio no banco).
   const tipoSaque = tipo === "INCENTIVO_LIDERANCA" ? "RENDIMENTO" : ehCapital ? "CAPITAL" : tipo;
 
-  // CAPITAL_CARENCIA: o valor digitado é o que o cliente RECEBE; a taxa de 15% é somada em cima e
-  // o bruto (valor + taxa) é o que sai do capital. Nos demais tipos não há taxa.
+  // CAPITAL_CARENCIA: o valor digitado é o que SAI do capital (bruto); a taxa de 15% é descontada
+  // dele e o Pix paga o restante. Nos demais tipos não há taxa.
   const calculoCarencia = tipo === "CAPITAL_CARENCIA" ? calcularSaqueCarencia(valor) : null;
   const valorBruto = calculoCarencia ? calculoCarencia.valorBruto : valor;
   const taxaAntecipacao = calculoCarencia ? calculoCarencia.taxa : 0;
@@ -381,8 +381,8 @@ export async function ajustarSaldoUsuario(
       .map((tipo) => {
         const valorDigitado = valoresSaque.get(tipo)!;
         if (tipo === "CAPITAL_CARENCIA") {
-          const { taxa, valorBruto } = calcularSaqueCarencia(valorDigitado);
-          return `${LABEL_TIPO[tipo]}: desconta ${formatMoeda(valorBruto)} do capital do cliente · Pix gerado: ${formatMoeda(valorDigitado)} (taxa de 15% ${formatMoeda(taxa)})`;
+          const { taxa, valorBruto, valorLiquido } = calcularSaqueCarencia(valorDigitado);
+          return `${LABEL_TIPO[tipo]}: desconta ${formatMoeda(valorBruto)} do capital do cliente · Pix gerado: ${formatMoeda(valorLiquido)} (taxa de 15% ${formatMoeda(taxa)})`;
         }
         return `${LABEL_TIPO[tipo] ?? tipo}: ${formatMoeda(valorDigitado)}`;
       })

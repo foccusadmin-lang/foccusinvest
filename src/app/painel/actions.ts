@@ -806,7 +806,7 @@ export async function solicitarSaqueEmergenciaCarencia(
 
   const resultado = await executarSaqueEmergenciaCarencia({
     userId,
-    valorLiquido: parseValor(formData.get("valor")),
+    valorBruto: parseValor(formData.get("valor")),
     chavePixTexto,
     chavePixTipo,
     idempotencyKey: String(formData.get("idempotencyKey") ?? "").trim() || null,

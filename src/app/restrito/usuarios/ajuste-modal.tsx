@@ -252,8 +252,8 @@ function AjusteSaldoModal({ usuario, onClose }: { usuario: Usuario; onClose: () 
                   Use pra ajudar quem tem dificuldade de sacar sozinho no app. Ignora a carência
                   do Capital (libera antes do prazo) e não tem restrição de dia ou horário — só
                   segue o modo automático/manual configurado. &ldquo;Capital em carência&rdquo;
-                  você digita o valor que o cliente precisa receber: a taxa de 15% é somada em
-                  cima (R$ 4.000 → taxa de R$ 600, saem R$ 4.600 do capital e o Pix é de R$ 4.000).
+                  você digita o valor que sai do capital do cliente e a taxa de 15% é descontada
+                  dele (R$ 500 → taxa de R$ 75, saem R$ 500 do capital e o Pix é de R$ 425).
                   Os 15% retidos viram fundo de caixa, creditados na conta da Foccus Administradora.
                 </p>
               )}

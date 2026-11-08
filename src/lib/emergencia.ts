@@ -422,8 +422,8 @@ export async function executarSaqueEmergencial(
 
 export type SaqueEmergenciaCarenciaParams = {
   userId: string;
-  /** O que o cliente quer RECEBER; a taxa de 15% é somada em cima e sai do capital em carência. */
-  valorLiquido: number;
+  /** O que sai do capital em carência; a taxa de 15% é descontada dele e o Pix paga o restante. */
+  valorBruto: number;
   chavePixTexto: string;
   chavePixTipo: string;
   idempotencyKey: string | null;
@@ -441,9 +441,9 @@ export type SaqueEmergenciaCarenciaParams = {
 export async function executarSaqueEmergenciaCarencia(
   params: SaqueEmergenciaCarenciaParams
 ): Promise<{ error?: string; sucesso?: string }> {
-  const { userId, valorLiquido, chavePixTexto, chavePixTipo, idempotencyKey } = params;
+  const { userId, valorBruto: valorDigitado, chavePixTexto, chavePixTipo, idempotencyKey } = params;
 
-  if (!valorLiquido || valorLiquido <= 0 || Number.isNaN(valorLiquido)) {
+  if (!valorDigitado || valorDigitado <= 0 || Number.isNaN(valorDigitado)) {
     return { error: "Informe um valor válido." };
   }
 
@@ -458,9 +458,9 @@ export async function executarSaqueEmergenciaCarencia(
   }
 
   const resumo = await getResumoCarteira(userId);
-  const { taxa: taxaAntecipacao, valorBruto, valorLiquido: valorAPagar } = calcularSaqueCarencia(valorLiquido);
+  const { taxa: taxaAntecipacao, valorBruto, valorLiquido: valorAPagar } = calcularSaqueCarencia(valorDigitado);
   if (valorBruto > resumo.capitalCarencia + EPSILON) {
-    return { error: "O valor mais a taxa de 15% não pode passar do seu capital ainda em carência." };
+    return { error: "O valor não pode passar do seu capital ainda em carência." };
   }
 
   const { nome: investidorNome, email: investidorEmail } = await obterSnapshotInvestidor(userId);
@@ -520,7 +520,7 @@ export async function executarSaqueEmergenciaCarencia(
   }
 
   return {
-    sucesso: `Saque de emergência solicitado: você recebe ${formatMoeda(valorAPagar)}; saem ${formatMoeda(valorBruto)} do seu capital (valor + taxa de 15% de ${formatMoeda(taxaAntecipacao)}). Liberação em até ${DIAS_UTEIS_LIBERACAO_EMERGENCIA_CARENCIA} dias úteis.`,
+    sucesso: `Saque de emergência solicitado: saem ${formatMoeda(valorBruto)} do seu capital em carência, taxa de 15% de ${formatMoeda(taxaAntecipacao)}, e você recebe ${formatMoeda(valorAPagar)} no Pix. Liberação em até ${DIAS_UTEIS_LIBERACAO_EMERGENCIA_CARENCIA} dias úteis.`,
   };
 }
 
