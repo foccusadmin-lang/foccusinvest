@@ -2,19 +2,33 @@ import { cookies } from "next/headers";
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import { PrismaAdapter } from "@auth/prisma-adapter";
-import { prisma } from "@/lib/prisma";
+import type { PrismaClient } from "@prisma/client";
+import { prisma as prismaBase } from "@/lib/prisma";
+import { comRetentativaDeConexao, ehOperacaoDeLeitura } from "@/lib/retentativa-conexao";
 import { buildCodigoIndicacao } from "@/lib/codigo-indicacao";
 import { vincularMigracaoPorEmail } from "@/lib/migracao";
 import { ADMIN_EMAIL } from "@/lib/config";
 
 export const REF_COOKIE = "foccus_ref_codigo";
 
+// Tudo do login (adapter, callbacks, eventos) usa este cliente: uma falha passageira de conexão com
+// o banco (pooler lotado, banco inalcançável por instantes) é repetida sozinha em vez de virar a
+// tela "problema com a configuração do servidor" — o Auth.js mostra essa tela pra QUALQUER exceção
+// inesperada na volta do Google.
+const prisma = prismaBase.$extends({
+  query: {
+    $allOperations({ operation, args, query }) {
+      return comRetentativaDeConexao(() => query(args), { somenteLeitura: ehOperacaoDeLeitura(operation) });
+    },
+  },
+});
+
 export const googleConfigurado = Boolean(
   process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET
 );
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  adapter: PrismaAdapter(prisma),
+  adapter: PrismaAdapter(prisma as unknown as PrismaClient),
   session: { strategy: "jwt" },
   providers: [
     ...(googleConfigurado
@@ -23,6 +37,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ],
   pages: {
     signIn: "/login",
+    // Erros do login voltam pra tela de login com um aviso claro, em vez da tela seca do Auth.js.
+    error: "/login",
   },
   events: {
     async createUser({ user }) {

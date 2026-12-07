@@ -5,15 +5,23 @@ import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { GoogleIcon } from "@/components/google-icon";
 
+function mensagemDeErroDeLogin(codigo: string): string {
+  if (codigo === "AccessDenied") return "Acesso negado. Use a Conta Google cadastrada na Foccus Invest.";
+  if (codigo === "OAuthAccountNotLinked") {
+    return "Esse e-mail já está cadastrado de outra forma. Entre com a Conta Google que usa o mesmo e-mail.";
+  }
+  return "Não foi possível concluir o login agora. Isso costuma ser passageiro: clique em \"Entrar com Google\" para tentar de novo. Se continuar, avise o suporte.";
+}
+
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ callbackUrl?: string }>;
+  searchParams: Promise<{ callbackUrl?: string; error?: string }>;
 }) {
   const session = await auth();
   if (session?.user) redirect("/pos-login");
 
-  const { callbackUrl } = await searchParams;
+  const { callbackUrl, error } = await searchParams;
   const destino = callbackUrl || "/pos-login";
 
   return (
@@ -27,6 +35,15 @@ export default async function LoginPage({
           Acesse sua conta
         </h1>
         <p className="mt-2 text-sm text-muted">Entre com sua Conta Google.</p>
+
+        {error && (
+          <p
+            role="alert"
+            className="mt-6 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs leading-relaxed text-red-300"
+          >
+            {mensagemDeErroDeLogin(error)}
+          </p>
+        )}
 
         <form
           className="mt-8"
