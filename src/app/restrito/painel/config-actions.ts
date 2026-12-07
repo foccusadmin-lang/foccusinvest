@@ -5,6 +5,7 @@ import { auth } from "@/auth";
 import type { ModoProcessamento } from "@prisma/client";
 import { atualizarModoSaque } from "@/lib/configuracao";
 import { prisma } from "@/lib/prisma";
+import { TAMANHO_MAXIMO_MENSAGEM_BLOQUEIO } from "@/lib/bloqueio-saque";
 
 export async function definirModoSaque(
   campo:
@@ -124,4 +125,45 @@ export async function definirConfigPixSaque(
   revalidatePath("/restrito/painel");
   revalidatePath("/restrito/configuracoes");
   return { sucesso: "Configuração de pagamento Pix atualizada." };
+}
+
+export type BloqueioSaqueState = { error?: string; sucesso?: string } | undefined;
+
+/** Pausa/libera os saques de capital e de rendimentos e define a mensagem que o investidor vê. */
+export async function definirBloqueioSaque(
+  _prevState: BloqueioSaqueState,
+  formData: FormData
+): Promise<BloqueioSaqueState> {
+  const session = await auth();
+  if (session?.user?.perfil !== "ADMIN") return { error: "Acesso negado." };
+
+  const capital = formData.get("bloquearSaqueCapital") === "1";
+  const rendimento = formData.get("bloquearSaqueRendimento") === "1";
+  const mensagem = String(formData.get("mensagemSaqueBloqueado") ?? "").replace(/\r\n/g, "\n").trim();
+
+  if ((capital || rendimento) && !mensagem) {
+    return { error: "Escreva a mensagem que o cliente vai ver antes de bloquear." };
+  }
+  if (mensagem.length > TAMANHO_MAXIMO_MENSAGEM_BLOQUEIO) {
+    return { error: "Mensagem muito longa (máximo " + TAMANHO_MAXIMO_MENSAGEM_BLOQUEIO + " caracteres)." };
+  }
+  if ((capital || rendimento) && /\[[^\]]*\]/.test(mensagem)) {
+    return { error: "Preencha os valores entre colchetes, como [VALOR ATUAL], antes de bloquear." };
+  }
+
+  const dados = { bloquearSaqueCapital: capital, bloquearSaqueRendimento: rendimento, mensagemSaqueBloqueado: mensagem };
+  await prisma.configuracaoSistema.upsert({ where: { id: "default" }, create: { id: "default", ...dados }, update: dados });
+  await prisma.logAuditoria.create({
+    data: {
+      userId: session.user.id,
+      acao: "definir_bloqueio_saque",
+      detalhes: "capital=" + capital + " rendimento=" + rendimento + " | mensagem: " + mensagem,
+    },
+  });
+
+  revalidatePath("/restrito/painel");
+  revalidatePath("/painel");
+
+  const quais = [capital && "capital", rendimento && "rendimentos"].filter(Boolean).join(" e ");
+  return { sucesso: quais ? "Saque de " + quais + " bloqueado." : "Salvo. Saques liberados." };
 }

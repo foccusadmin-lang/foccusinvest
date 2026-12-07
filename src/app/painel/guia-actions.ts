@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getResumoCarteira } from "@/lib/carteira";
+import { getConfiguracao } from "@/lib/configuracao";
+import { bloqueioDaConfiguracao, perguntaSobreSaqueBloqueado, avisoBloqueioParaAssistente } from "@/lib/bloqueio-saque";
 import { perguntarGemini, GeminiIndisponivelError, type MensagemGuia } from "@/lib/gemini";
 import {
   CONHECIMENTO_PLATAFORMA,
@@ -75,6 +77,19 @@ export async function enviarMensagemGuia(historico: MensagemGuia[]): Promise<Res
     return { resposta };
   }
 
+  // Saque pausado pelo admin: pergunta sobre saque recebe a mensagem oficial, sem passar pela IA
+  // (que poderia parafrasear valores ou inventar prazo).
+  const bloqueio = bloqueioDaConfiguracao(await getConfiguracao());
+  if (perguntaSobreSaqueBloqueado(ultima.texto, bloqueio)) {
+    await prisma.mensagemGuia.createMany({
+      data: [
+        { userId, papel: "USER", texto: ultima.texto, topico: topicoPergunta },
+        { userId, papel: "MODEL", texto: bloqueio.mensagem, topico: "Saque pausado" },
+      ],
+    });
+    return { resposta: bloqueio.mensagem };
+  }
+
   const [resumo, aportesAnteriores, saquesAnteriores, vezesTopicoAnterior, faqs] = await Promise.all([
     getResumoCarteira(userId),
     prisma.aplicacao.count({
@@ -111,7 +126,7 @@ export async function enviarMensagemGuia(historico: MensagemGuia[]): Promise<Res
 
   try {
     const resposta = await perguntarGemini(
-      `${CONHECIMENTO_PLATAFORMA}\n\n${contexto}${blocoFaq}${avisoRecorrente}`,
+      `${CONHECIMENTO_PLATAFORMA}\n\n${contexto}${blocoFaq}${avisoRecorrente}${avisoBloqueioParaAssistente(bloqueio)}`,
       historicoLimitado
     );
 

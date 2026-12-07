@@ -8,9 +8,9 @@ import { SECOES_PAINEL, SECOES_PAINEL_PADRAO } from "@/lib/secoes-painel";
 export default async function PreviewPainelPage({
   searchParams,
 }: {
-  searchParams: Promise<{ ocultar?: string; lider?: string }>;
+  searchParams: Promise<{ ocultar?: string; lider?: string; bloqueado?: string }>;
 }) {
-  const { ocultar, lider } = await searchParams;
+  const { ocultar, lider, bloqueado } = await searchParams;
   const ehLider = lider === "1";
   const ocultos = new Set((ocultar ?? "").split(",").map((c) => c.trim()));
   const secoesPainel = { ...SECOES_PAINEL_PADRAO };
@@ -28,6 +28,10 @@ export default async function PreviewPainelPage({
         moeda: "BRL",
         modoBonusIndicacao: "MANUAL",
         ehLider,
+        bloqueioSaque:
+          bloqueado === "1"
+            ? { capital: true, rendimento: true, mensagem: "Saques pausados temporariamente.\n\nExemplo de comunicado do administrador." }
+            : undefined,
       }}
       resumo={{
         capitalPrincipal: 4506.17,

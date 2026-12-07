@@ -37,6 +37,7 @@ import {
 } from "@/app/painel/actions";
 import { USDT_REDE, USDT_ENDERECO } from "@/lib/deposito-usdt";
 import { calcularSaqueCarencia } from "@/lib/taxa-saque-carencia";
+import type { BloqueioSaque } from "@/lib/bloqueio-saque";
 import {
   DESCONTO_RENDIMENTO_EMERGENCIAL,
   estimarSaqueEmergencial,
@@ -52,7 +53,8 @@ type TipoAcao =
   | "reaplicar"
   | "saque-emergencia"
   | "saque-emergencia-carencia"
-  | "painel-lider";
+  | "painel-lider"
+  | "saque-bloqueado";
 type TipoAcaoSimples = "saque-capital" | "saque-rendimento" | "reaplicar";
 
 export type IndicadoDireto = {
@@ -119,6 +121,7 @@ export function AcoesRapidas({
   reaplicacaoAutomatica,
   reaplicacaoAutomaticaServicoAtivo,
   saqueEmergenciaServicoAtivo,
+  bloqueioSaque,
 }: {
   primeiroNome: string;
   saldoParaReaplicar: number;
@@ -144,6 +147,7 @@ export function AcoesRapidas({
   reaplicacaoAutomatica: boolean;
   reaplicacaoAutomaticaServicoAtivo: boolean;
   saqueEmergenciaServicoAtivo: boolean;
+  bloqueioSaque?: BloqueioSaque;
 }) {
   const [aberto, setAberto] = useState<TipoAcao | null>(null);
   const reaplicarDesativado = saldoParaReaplicar < MINIMO_REAPLICACAO;
@@ -165,7 +169,11 @@ export function AcoesRapidas({
           <IconPlus width={16} height={16} /> Nova aplicação
         </Button>
 
-        {saqueCapitalDesativado ? (
+        {bloqueioSaque?.capital ? (
+          <Button variant="outline" className="w-full" onClick={() => setAberto("saque-bloqueado")}>
+            <IconArrowDown width={16} height={16} /> Saque de capital
+          </Button>
+        ) : saqueCapitalDesativado ? (
           <Button
             variant="outline"
             className="w-full cursor-not-allowed opacity-50"
@@ -180,7 +188,11 @@ export function AcoesRapidas({
           </Button>
         )}
 
-        {saqueRendimentoDesativado ? (
+        {bloqueioSaque?.rendimento ? (
+          <Button variant="outline" className="w-full" onClick={() => setAberto("saque-bloqueado")}>
+            <IconArrowDown width={16} height={16} /> Saque de rendimentos
+          </Button>
+        ) : saqueRendimentoDesativado ? (
           <Button
             variant="outline"
             className="w-full cursor-not-allowed opacity-50"
@@ -272,7 +284,7 @@ export function AcoesRapidas({
           <Button
             variant="ghost"
             className="w-full justify-start border border-red-500/40 text-red-300 hover:bg-red-500/10"
-            onClick={() => setAberto("saque-emergencia-carencia")}
+            onClick={() => setAberto(bloqueioSaque?.capital ? "saque-bloqueado" : "saque-emergencia-carencia")}
             title="Saque do capital em carência — taxa de 15% e liberação em até 15 dias úteis."
           >
             <IconAlert width={16} height={16} /> Saque de emergência (ativado)
@@ -329,6 +341,9 @@ export function AcoesRapidas({
           moeda={moeda}
         />
       )}
+      {aberto === "saque-bloqueado" && bloqueioSaque && (
+        <SaqueBloqueadoModal mensagem={bloqueioSaque.mensagem} onClose={() => setAberto(null)} />
+      )}
       {aberto === "painel-lider" && (
         <PainelLiderModal
           onClose={() => setAberto(null)}
@@ -363,6 +378,7 @@ export function AcoesRapidas({
         aberto !== "saque-emergencia" &&
         aberto !== "saque-emergencia-carencia" &&
         aberto !== "painel-lider" &&
+        aberto !== "saque-bloqueado" &&
         !(aberto === "reaplicar" && ehLider) &&
         !(aberto === "saque-rendimento" && ehLider) && (
           <AcaoModal
@@ -1452,6 +1468,30 @@ function SaqueEmergenciaCarenciaModal({
             </div>
           </form>
         )}
+      </div>
+    </div>
+  );
+}
+
+function SaqueBloqueadoModal({ mensagem, onClose }: { mensagem: string; onClose: () => void }) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-label="Saques temporariamente pausados"
+        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-gold/40 bg-surface p-6 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 className="flex items-center gap-2 text-lg font-semibold text-gold-light">
+          <IconAlert width={18} height={18} /> Saques temporariamente pausados
+        </h3>
+        <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-foreground">{mensagem}</p>
+        <Button type="button" variant="gold" className="mt-5 w-full" onClick={onClose}>
+          Entendi
+        </Button>
       </div>
     </div>
   );

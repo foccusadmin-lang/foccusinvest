@@ -10,6 +10,7 @@ import { obterVitrineOperacaoAtiva } from "@/lib/estrategia";
 import { obterComparativoRentabilidade } from "@/lib/indices-mercado";
 import { usuarioTemServicoAtivo } from "@/lib/servicos-contratacao";
 import { secoesDaConfiguracao } from "@/lib/secoes-painel";
+import { bloqueioDaConfiguracao } from "@/lib/bloqueio-saque";
 
 export default async function PainelPage() {
   const session = await auth();
@@ -98,6 +99,7 @@ export default async function PainelPage() {
         reaplicacaoAutomatica: user.reaplicacaoAutomatica,
         reaplicacaoAutomaticaServicoAtivo,
         saqueEmergenciaServicoAtivo,
+        bloqueioSaque: bloqueioDaConfiguracao(configuracao),
       }}
       resumo={resumo}
       janelaSaqueAberta={janelaSaqueAberta()}

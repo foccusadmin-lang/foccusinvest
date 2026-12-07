@@ -5,6 +5,7 @@ import { SummaryCard } from "@/components/painel/summary-card";
 import { formatMoeda } from "@/lib/format";
 import { getConfiguracao } from "@/lib/configuracao";
 import { ControleSaques } from "./controle-saques";
+import { BloqueioSaqueCard } from "./bloqueio-saque-card";
 import { AdminActionsGrid } from "@/components/admin/admin-actions-grid";
 import { inicioDoMesBrasilia } from "@/lib/datas";
 import {
@@ -100,6 +101,11 @@ export default async function RestritoPainelPage() {
       <p className="mt-1 text-sm text-muted">Visão geral da plataforma em tempo real.</p>
 
       <div className="mt-6">
+        <BloqueioSaqueCard
+          capitalBloqueado={configuracao.bloquearSaqueCapital}
+          rendimentoBloqueado={configuracao.bloquearSaqueRendimento}
+          mensagemAtual={configuracao.mensagemSaqueBloqueado}
+        />
         <ControleSaques
           modoSaqueCapital={configuracao.modoSaqueCapital}
           modoSaqueRendimento={configuracao.modoSaqueRendimento}

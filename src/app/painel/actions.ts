@@ -36,6 +36,7 @@ import { confirmarAporte } from "@/lib/aportes";
 import { prepararDadosSaquePix, obterSnapshotInvestidor } from "@/lib/saque-pix";
 import { usuarioTemServicoAtivo } from "@/lib/servicos-contratacao";
 import { transacaoComRetentativa } from "@/lib/transacao";
+import { bloqueioDaConfiguracao } from "@/lib/bloqueio-saque";
 import { notificarSaqueCapitalSolicitado, mensagemSaqueCapitalRecebido } from "@/lib/notificacoes";
 
 // `aviso` é como `sucesso` (a operação foi registrada, não é um erro), mas pra casos que merecem
@@ -431,6 +432,13 @@ export async function solicitarAporteBem(
   };
 }
 
+/** Mensagem do admin se esse tipo de saque estiver pausado; null se liberado. Checado no servidor em
+ *  todo pedido de saque feito pelo investidor — a tela só antecipa o aviso. */
+async function mensagemSeSaqueBloqueado(tipo: "capital" | "rendimento"): Promise<string | null> {
+  const bloqueio = bloqueioDaConfiguracao(await getConfiguracao());
+  return bloqueio[tipo] ? bloqueio.mensagem : null;
+}
+
 export async function solicitarSaqueCapital(
   _prevState: AcaoState,
   formData: FormData
@@ -441,6 +449,9 @@ export async function solicitarSaqueCapital(
   } catch (e) {
     return { error: (e as Error).message };
   }
+
+  const pausado = await mensagemSeSaqueBloqueado("capital");
+  if (pausado) return { error: pausado };
 
   if (!janelaSaqueAberta()) {
     return { error: MENSAGEM_JANELA_FECHADA };
@@ -541,6 +552,9 @@ export async function solicitarSaqueRendimento(
     return { error: (e as Error).message };
   }
 
+  const pausado = await mensagemSeSaqueBloqueado("rendimento");
+  if (pausado) return { error: pausado };
+
   if (!janelaSaqueAberta()) {
     return { error: MENSAGEM_JANELA_FECHADA };
   }
@@ -636,6 +650,9 @@ export async function solicitarSaqueRendimentoPorFonte(
   } catch (e) {
     return { error: (e as Error).message };
   }
+
+  const pausado = await mensagemSeSaqueBloqueado("rendimento");
+  if (pausado) return { error: pausado };
 
   if (!janelaSaqueAberta()) {
     return { error: MENSAGEM_JANELA_FECHADA };
@@ -799,6 +816,9 @@ export async function solicitarSaqueEmergenciaCarencia(
   } catch (e) {
     return { error: (e as Error).message };
   }
+
+  const pausado = await mensagemSeSaqueBloqueado("capital");
+  if (pausado) return { error: pausado };
 
   const chavePixTexto = String(formData.get("chavePix") ?? "").trim();
   const chavePixTipo = String(formData.get("chavePixTipo") ?? "").trim();

@@ -8,6 +8,7 @@ import { ConvidarAmigoButton } from "./convidar-amigo-button";
 import { VitrineOperacao, type VitrineOperacaoProps } from "./vitrine-operacao";
 import { PerfilOperacaoCard } from "./perfil-operacao-card";
 import { SECOES_PAINEL_PADRAO, type SecoesPainel } from "@/lib/secoes-painel";
+import type { BloqueioSaque } from "@/lib/bloqueio-saque";
 import { RentabilidadeVsIndices, type PontoComparativoClient } from "./rentabilidade-vs-indices";
 import { formatMoeda, formatData } from "@/lib/format";
 import { IconWallet, IconTrendingUp, IconGift, IconVerified, IconUsers } from "@/components/icons";
@@ -58,6 +59,8 @@ export type PainelUsuario = {
   reaplicacaoAutomatica?: boolean;
   reaplicacaoAutomaticaServicoAtivo?: boolean;
   saqueEmergenciaServicoAtivo?: boolean;
+  /** Saques pausados pelo admin, com a mensagem a mostrar. */
+  bloqueioSaque?: BloqueioSaque;
 };
 
 const statusLabel: Record<string, { label: string; className: string }> = {
@@ -285,6 +288,7 @@ export function PainelDashboard({
           reaplicacaoAutomatica={usuario.reaplicacaoAutomatica ?? false}
           reaplicacaoAutomaticaServicoAtivo={usuario.reaplicacaoAutomaticaServicoAtivo ?? false}
           saqueEmergenciaServicoAtivo={usuario.saqueEmergenciaServicoAtivo ?? false}
+          bloqueioSaque={usuario.bloqueioSaque}
         />
 
         {vitrineOperacao && (secoesPainel.estrategia || secoesPainel.comparativo) && (

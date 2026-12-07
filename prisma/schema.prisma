@@ -667,6 +667,13 @@ model ConfiguracaoSistema {
   mostrarEvolucaoRendimentos  Boolean @default(true)
   mostrarRentabilidadeIndices Boolean @default(true)
 
+  // Pausa dos saques pedidos pelo investidor, ligada pelo admin no Painel administrativo. Com o
+  // saque bloqueado, o investidor vê `mensagemSaqueBloqueado` ao tentar sacar e ao perguntar sobre
+  // saque no Guia Foccus. Não afeta saque assistido pelo admin (ver lib/bloqueio-saque.ts).
+  bloquearSaqueCapital    Boolean @default(false)
+  bloquearSaqueRendimento Boolean @default(false)
+  mensagemSaqueBloqueado  String  @default("")
+
   updatedAt               DateTime          @updatedAt
 }
 
