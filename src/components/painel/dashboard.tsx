@@ -25,6 +25,13 @@ export type ResumoFinanceiro = {
   aportesEmAnaliseUsdt: number;
   distribuicoesAcumuladas: number;
   distribuicoesDisponiveis: number;
+  // Parte do disponível que PODE ser sacada: tira o PLR recebido por transferência de outro investidor
+  // (esse só pode ser reaplicado). Bônus nunca é sacado — só reaplicado.
+  rendimentoSacavel: number;
+  rendimentoTransferidoDisponivel: number;
+  bonusTransferidoDisponivel: number;
+  // Capital em carência que entra no saque de emergência (sem os lotes de 120 dias).
+  capitalCarenciaEmergencia: number;
   // Só o PLR (sem o incentivo de liderança, que tem valores próprios abaixo).
   plrAcumulado: number;
   plrDisponivel: number;
@@ -249,6 +256,17 @@ export function PainelDashboard({
           )}
         </section>
 
+        {(resumo.rendimentoTransferidoDisponivel > 0.005 || resumo.bonusTransferidoDisponivel > 0.005) && (
+          <div className="mt-3 rounded-xl border border-sky-500/30 bg-sky-500/10 p-4 text-xs leading-relaxed text-sky-200">
+            <span className="font-semibold text-sky-100">Saldo recebido por transferência:</span>{" "}
+            {formatMoeda(resumo.rendimentoTransferidoDisponivel + resumo.bonusTransferidoDisponivel, moeda)} (
+            {formatMoeda(resumo.rendimentoTransferidoDisponivel, moeda)} de rendimento e{" "}
+            {formatMoeda(resumo.bonusTransferidoDisponivel, moeda)} de bônus) entram no seu saldo para reaplicar,
+            mas não podem ser sacados. Ao reaplicar, esse valor vira um lote com carência de 120 dias e só
+            poderá ser sacado depois desse prazo.
+          </div>
+        )}
+
         {usuario.codigoIndicacao && usuario.modoBonusIndicacao === "MANUAL" && (
           <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs leading-relaxed text-amber-200">
             <span className="font-semibold text-amber-100">Sobre o Bônus de Indicação:</span> é um
@@ -272,6 +290,8 @@ export function PainelDashboard({
           capitalPrincipal={resumo.capitalPrincipal}
           capitalDisponivel={resumo.capitalDisponivel}
           capitalCarencia={resumo.capitalCarencia}
+          capitalCarenciaEmergencia={resumo.capitalCarenciaEmergencia}
+          rendimentoSacavel={resumo.rendimentoSacavel}
           rendimentoDisponivel={resumo.distribuicoesDisponiveis}
           distribuicoesAcumuladas={rendimentoAcumuladoExibido}
           proximaLiberacao={resumo.proximaLiberacao}

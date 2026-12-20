@@ -7,6 +7,10 @@ import type { ResumoFinanceiro } from "@/components/painel/dashboard";
 import type { Prisma, TipoCredito } from "@prisma/client";
 
 const NOVENTA_DIAS_MS = 90 * 24 * 60 * 60 * 1000;
+/** Carência do lote criado ao reaplicar PLR/bônus que o investidor RECEBEU por transferência de
+ *  outro investidor (ORIGEM_TRANSFERENCIA_SALDO) — maior que a carência normal de 90 dias. */
+export const CARENCIA_TRANSFERIDO_DIAS = 120;
+const CARENCIA_TRANSFERIDO_MS = CARENCIA_TRANSFERIDO_DIAS * 24 * 60 * 60 * 1000;
 const EPSILON = 0.005;
 
 export class SaldoInsuficienteError extends Error {}
@@ -39,6 +43,23 @@ export function calcularLiberacao(dataBase: Date = new Date()): Date {
   return new Date(dataBase.getTime() + NOVENTA_DIAS_MS);
 }
 
+export function calcularLiberacaoTransferida(dataBase: Date = new Date()): Date {
+  return new Date(dataBase.getTime() + CARENCIA_TRANSFERIDO_MS);
+}
+
+/** Crédito (PLR/bônus) que o investidor recebeu por Transferência de saldo: não pode ser sacado,
+ *  só reaplicado — e o lote da reaplicação tem carência maior (ver CARENCIA_TRANSFERIDO_DIAS). */
+export function ehCreditoTransferido(origem: string): boolean {
+  return origem.startsWith(ORIGEM_TRANSFERENCIA_SALDO);
+}
+
+/** Ordena deixando por último o que foi recebido por transferência, mantendo a ordem original
+ *  (FIFO por data) dentro de cada grupo — quem reaplica gasta primeiro o que é seu e só depois o
+ *  transferido, pra minimizar o que cai na carência maior. */
+export function transferidosPorUltimo<T extends { origem: string }>(creditos: T[]): T[] {
+  return [...creditos.filter((c) => !ehCreditoTransferido(c.origem)), ...creditos.filter((c) => ehCreditoTransferido(c.origem))];
+}
+
 function sextaDaSemanaDe(data: Date): string {
   const dia = data.getDay();
   const diff = (dia - 5 + 7) % 7;
@@ -69,6 +90,8 @@ export async function getResumoCarteira(userId: string): Promise<ResumoFinanceir
 
   let capitalPrincipal = 0;
   let capitalCarencia = 0;
+  // Parte do capital em carência que NÃO entra no saque de emergência (lotes de 120 dias).
+  let capitalCarenciaTravada = 0;
   let capitalDisponivel = 0;
   let valoresReaplicados = 0;
   // Parte do total acima que veio da reaplicação AUTOMÁTICA — o rendimento "some" do cartão de
@@ -108,8 +131,10 @@ export async function getResumoCarteira(userId: string): Promise<ResumoFinanceir
       } else {
         capitalPrincipal += ap.valor;
         if (ap.status === "CONFIRMADA") {
-          if (ap.liberaEm > agora) capitalCarencia += ap.valor;
-          else capitalDisponivel += ap.valor;
+          if (ap.liberaEm > agora) {
+            capitalCarencia += ap.valor;
+            if (ap.carenciaEstendida) capitalCarenciaTravada += ap.valor;
+          } else capitalDisponivel += ap.valor;
         }
       }
     }
@@ -128,6 +153,10 @@ export async function getResumoCarteira(userId: string): Promise<ResumoFinanceir
   let distribuicoesJaSaiu = 0;
   let distribuicoesDisponiveis = 0;
   let bonusIndicacao = 0;
+  // PLR/bônus recebido por transferência de outro investidor: conta no saldo disponível (dá pra
+  // reaplicar), mas não pode ser sacado.
+  let rendimentoTransferidoDisponivel = 0;
+  let bonusTransferidoDisponivel = 0;
   let incentivoLiderancaAcumulado = 0;
   let incentivoLiderancaDisponivel = 0;
 
@@ -138,7 +167,10 @@ export async function getResumoCarteira(userId: string): Promise<ResumoFinanceir
       // hora; saque de rendimento marca quando o admin aprova (ver aprovarSaque). Só
       // reservado (solicitacaoSaqueId, ainda sem utilizadoEm) continua contando aqui.
       if (c.utilizadoEm) distribuicoesJaSaiu += c.valor;
-      if (!c.utilizadoEm && !c.solicitacaoSaqueId) distribuicoesDisponiveis += c.valor;
+      if (!c.utilizadoEm && !c.solicitacaoSaqueId) {
+        distribuicoesDisponiveis += c.valor;
+        if (ehCreditoTransferido(c.origem)) rendimentoTransferidoDisponivel += c.valor;
+      }
       // Incentivo de liderança (0,10%/dia) já está incluso em distribuicoesAcumuladas/
       // distribuicoesDisponiveis acima (entra no mesmo saque/reaplicação de rendimento
       // normalmente) — aqui só separa o valor pra exibir à parte no resumo e no modal de
@@ -151,7 +183,10 @@ export async function getResumoCarteira(userId: string): Promise<ResumoFinanceir
         if (!c.utilizadoEm && !c.solicitacaoSaqueId) plrDisponivel += c.valor;
       }
     } else if (c.tipo === "BONUS") {
-      if (!c.utilizadoEm && !c.solicitacaoSaqueId) bonusIndicacao += c.valor;
+      if (!c.utilizadoEm && !c.solicitacaoSaqueId) {
+        bonusIndicacao += c.valor;
+        if (ehCreditoTransferido(c.origem)) bonusTransferidoDisponivel += c.valor;
+      }
     }
   }
 
@@ -213,6 +248,10 @@ export async function getResumoCarteira(userId: string): Promise<ResumoFinanceir
     plrAcumulado: plrAcumuladoLiquido,
     plrDisponivel,
     distribuicoesDisponiveis,
+    rendimentoSacavel: Math.max(0, distribuicoesDisponiveis - rendimentoTransferidoDisponivel),
+    rendimentoTransferidoDisponivel,
+    bonusTransferidoDisponivel,
+    capitalCarenciaEmergencia: Math.max(0, capitalCarencia - capitalCarenciaTravada),
     bonusIndicacao,
     incentivoLiderancaAcumulado,
     incentivoLiderancaDisponivel,
@@ -293,10 +332,18 @@ export async function reservarCapitalParaSaqueAdmin(
   tx: TxClient,
   userId: string,
   valor: number,
-  solicitacaoSaqueId: string
+  solicitacaoSaqueId: string,
+  /** Saque de emergência feito pelo próprio investidor: lotes de 120 dias (PLR/bônus recebido por
+   *  transferência) ainda em carência ficam de fora. O saque assistido do admin não usa isso. */
+  opcoes: { ignorarCarenciaEstendida?: boolean } = {}
 ): Promise<void> {
   const lotes = await tx.aplicacao.findMany({
-    where: { userId, status: "CONFIRMADA", moeda: { not: "USDT" } },
+    where: {
+      userId,
+      status: "CONFIRMADA",
+      moeda: { not: "USDT" },
+      ...(opcoes.ignorarCarenciaEstendida ? { NOT: { carenciaEstendida: true, liberaEm: { gt: new Date() } } } : {}),
+    },
     orderBy: { criadoEm: "asc" },
     omit: { comprovante: true },
   });
@@ -347,8 +394,19 @@ export async function reservarCreditosParaSaque(
   tipo: TipoCredito,
   solicitacaoSaqueId: string
 ): Promise<void> {
+  // Bônus nunca é sacado — só reaplicado. PLR/bônus recebido por transferência também não sai
+  // (só reaplicado, e a carência do lote é maior): fica fora da fila de saque.
+  if (tipo === "BONUS") {
+    throw new SaldoInsuficienteError("Bônus não pode ser sacado — só reaplicado.");
+  }
   const disponiveis = await tx.creditoCarteira.findMany({
-    where: { userId, tipo, utilizadoEm: null, solicitacaoSaqueId: null },
+    where: {
+      userId,
+      tipo,
+      utilizadoEm: null,
+      solicitacaoSaqueId: null,
+      NOT: { origem: { startsWith: ORIGEM_TRANSFERENCIA_SALDO } },
+    },
     orderBy: { criadoEm: "asc" },
   });
 
@@ -382,7 +440,9 @@ export async function reservarCreditosParaSaque(
   );
 
   if (restante > EPSILON) {
-    throw new SaldoInsuficienteError("Saldo disponível insuficiente para este saque.");
+    throw new SaldoInsuficienteError(
+      "Saldo disponível para saque insuficiente. PLR ou bônus recebido por transferência só pode ser reaplicado."
+    );
   }
 }
 
@@ -405,20 +465,27 @@ export async function reaplicarSaldoDisponivel(
   // Linhas consumidas por inteiro são marcadas num único updateMany (em vez de um UPDATE por
   // linha) — com dezenas de créditos diários, um UPDATE de cada vez estourava o tempo da transação.
   const idsConsumidos: string[] = [];
+  // Parte da reaplicação que veio de PLR/bônus recebido por transferência — vira um lote à parte,
+  // com carência de 120 dias.
+  let valorTransferido = 0;
   for (const tipo of ["RENDIMENTO", "BONUS"] as const) {
     if (restante <= 0) break;
-    const disponiveis = await tx.creditoCarteira.findMany({
-      where: { userId, tipo, utilizadoEm: null, solicitacaoSaqueId: null },
-      orderBy: { criadoEm: "asc" },
-    });
+    const disponiveis = transferidosPorUltimo(
+      await tx.creditoCarteira.findMany({
+        where: { userId, tipo, utilizadoEm: null, solicitacaoSaqueId: null },
+        orderBy: { criadoEm: "asc" },
+      })
+    );
 
     restante = await consumirFIFO(
       disponiveis,
       restante,
       async (credito) => {
         idsConsumidos.push(credito.id);
+        if (ehCreditoTransferido(credito.origem)) valorTransferido += credito.valor;
       },
-      async (credito, _valorConsumido, valorRestanteNaLinha) => {
+      async (credito, valorConsumido, valorRestanteNaLinha) => {
+        if (ehCreditoTransferido(credito.origem)) valorTransferido += valorConsumido;
         const cheio = await tx.creditoCarteira.findUniqueOrThrow({ where: { id: credito.id } });
         await tx.creditoCarteira.update({
           where: { id: credito.id },
@@ -450,16 +517,39 @@ export async function reaplicarSaldoDisponivel(
     });
   }
 
-  await tx.aplicacao.create({
-    data: {
-      userId,
-      valor,
-      moeda: "BRL",
-      origem: automatica ? "REAPLICACAO_AUTOMATICA" : "REAPLICACAO",
-      status: "CONFIRMADA",
-      liberaEm: calcularLiberacao(),
-    },
-  });
+  await criarLotesDeReaplicacao(tx, userId, valor, valorTransferido, automatica ? "REAPLICACAO_AUTOMATICA" : "REAPLICACAO");
+}
+
+/** Cria o(s) lote(s) de uma reaplicação: a parte própria com a carência normal (90 dias) e, se
+ *  houve PLR/bônus recebido por transferência, a parte transferida num lote separado de 120 dias
+ *  (fora do saque de emergência em carência). */
+export async function criarLotesDeReaplicacao(
+  tx: TxClient,
+  userId: string,
+  valorTotal: number,
+  valorTransferido: number,
+  origem: "REAPLICACAO" | "REAPLICACAO_AUTOMATICA"
+): Promise<void> {
+  const transferido = Math.min(valorTotal, Math.max(0, valorTransferido));
+  const proprio = valorTotal - transferido;
+  if (proprio > EPSILON) {
+    await tx.aplicacao.create({
+      data: { userId, valor: proprio, moeda: "BRL", origem, status: "CONFIRMADA", liberaEm: calcularLiberacao() },
+    });
+  }
+  if (transferido > EPSILON) {
+    await tx.aplicacao.create({
+      data: {
+        userId,
+        valor: transferido,
+        moeda: "BRL",
+        origem,
+        status: "CONFIRMADA",
+        liberaEm: calcularLiberacaoTransferida(),
+        carenciaEstendida: true,
+      },
+    });
+  }
 }
 
 export const VALOR_MINIMO_REAPLICACAO = 100;

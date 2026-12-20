@@ -112,6 +112,8 @@ export async function enviarMensagemGuia(historico: MensagemGuia[]): Promise<Res
     capitalDisponivel: resumo.capitalDisponivel,
     capitalCarencia: resumo.capitalCarencia,
     rendimentoDisponivel: resumo.distribuicoesDisponiveis,
+    rendimentoSacavel: resumo.rendimentoSacavel,
+    saldoTransferidoDisponivel: resumo.rendimentoTransferidoDisponivel + resumo.bonusTransferidoDisponivel,
     bonusDisponivel: resumo.bonusIndicacao,
     incentivoLiderancaDisponivel: resumo.incentivoLiderancaDisponivel,
     aportesAnteriores,

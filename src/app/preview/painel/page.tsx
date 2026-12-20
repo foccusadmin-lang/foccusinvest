@@ -44,6 +44,10 @@ export default async function PreviewPainelPage({
         distribuicoesAcumuladas: valores.reduce((a, b) => a + b, 0),
         // Líder: o total de rendimento (PLR + incentivo) é 80,49, mas o cartão mostra só o PLR (32,44).
         distribuicoesDisponiveis: ehLider ? 80.49 : 71.42,
+        rendimentoSacavel: ehLider ? 80.49 : 71.42,
+        rendimentoTransferidoDisponivel: 0,
+        bonusTransferidoDisponivel: 0,
+        capitalCarenciaEmergencia: 0,
         plrAcumulado: valores.reduce((a, b) => a + b, 0),
         plrDisponivel: ehLider ? 32.44 : 71.42,
         bonusIndicacao: 0,

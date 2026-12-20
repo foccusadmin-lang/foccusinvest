@@ -1,6 +1,14 @@
 import { prisma } from "@/lib/prisma";
 import { formatMoeda } from "@/lib/format";
-import { consumirFIFO, calcularLiberacao, SaldoInsuficienteError, type TxClient } from "@/lib/carteira";
+import {
+  consumirFIFO,
+  criarLotesDeReaplicacao,
+  ehCreditoTransferido,
+  transferidosPorUltimo,
+  ORIGEM_TRANSFERENCIA_SALDO,
+  SaldoInsuficienteError,
+  type TxClient,
+} from "@/lib/carteira";
 import { getConfiguracao } from "@/lib/configuracao";
 
 /** Incentivo de liderança fica guardado como CreditoCarteira tipo RENDIMENTO (soma normalmente
@@ -137,14 +145,17 @@ const LABEL_FONTE: Record<FonteReaplicacao, string> = {
 
 /** Reaplica valores escolhidos pelo próprio investidor, fonte por fonte (PLR, incentivo de
  *  liderança e/ou bônus) — total ou parcial de cada uma, ao contrário de `reaplicarSaldoDisponivel`
- *  (lib/carteira.ts), que sempre consome tudo misturado numa fila só. Cria um único novo lote
- *  (Aplicacao) com a soma de tudo, com a carência normal de 90 dias. */
+ *  (lib/carteira.ts), que sempre consome tudo misturado numa fila só. Cria um novo lote
+ *  (Aplicacao) com a soma de tudo, com a carência normal de 90 dias — e, se parte veio de PLR/bônus
+ *  recebido por transferência, essa parte vai num lote à parte com carência de 120 dias. */
 export async function reaplicarSaldoPorFonte(
   tx: TxClient,
   userId: string,
   itens: { fonte: FonteReaplicacao; valor: number }[]
 ): Promise<void> {
   let totalReaplicado = 0;
+  // Parte que veio de PLR/bônus recebido por transferência — lote à parte, carência de 120 dias.
+  let valorTransferido = 0;
   // Linhas consumidas por inteiro vão num único updateMany no fim (um UPDATE por linha estourava o
   // tempo da transação em contas com dezenas de créditos diários).
   const idsConsumidos: string[] = [];
@@ -172,15 +183,19 @@ export async function reaplicarSaldoPorFonte(
               NOT: { origem: { startsWith: ORIGEM_INCENTIVO_PREFIXO } },
             };
 
-    const disponiveis = await tx.creditoCarteira.findMany({ where, orderBy: { criadoEm: "asc" } });
+    const disponiveis = transferidosPorUltimo(
+      await tx.creditoCarteira.findMany({ where, orderBy: { criadoEm: "asc" } })
+    );
 
     const restante = await consumirFIFO(
       disponiveis,
       item.valor,
       async (credito) => {
         idsConsumidos.push(credito.id);
+        if (ehCreditoTransferido(credito.origem)) valorTransferido += credito.valor;
       },
-      async (credito, _valorConsumido, valorRestanteNaLinha) => {
+      async (credito, valorConsumido, valorRestanteNaLinha) => {
+        if (ehCreditoTransferido(credito.origem)) valorTransferido += valorConsumido;
         const cheio = await tx.creditoCarteira.findUniqueOrThrow({ where: { id: credito.id } });
         await tx.creditoCarteira.update({ where: { id: credito.id }, data: { valor: valorRestanteNaLinha } });
         await tx.creditoCarteira.create({
@@ -215,16 +230,7 @@ export async function reaplicarSaldoPorFonte(
     });
   }
 
-  await tx.aplicacao.create({
-    data: {
-      userId,
-      valor: totalReaplicado,
-      moeda: "BRL",
-      origem: "REAPLICACAO",
-      status: "CONFIRMADA",
-      liberaEm: calcularLiberacao(),
-    },
-  });
+  await criarLotesDeReaplicacao(tx, userId, totalReaplicado, valorTransferido, "REAPLICACAO");
 }
 
 export type FonteSaqueRendimento = "PLR" | "INCENTIVO_LIDERANCA";
@@ -262,7 +268,11 @@ export async function reservarSaqueRendimentoPorFonte(
             tipo: "RENDIMENTO" as const,
             utilizadoEm: null,
             solicitacaoSaqueId: null,
-            NOT: { origem: { startsWith: ORIGEM_INCENTIVO_PREFIXO } },
+            NOT: [
+              { origem: { startsWith: ORIGEM_INCENTIVO_PREFIXO } },
+              // PLR recebido por transferência não pode ser sacado — só reaplicado.
+              { origem: { startsWith: ORIGEM_TRANSFERENCIA_SALDO } },
+            ],
           };
 
     const disponiveis = await tx.creditoCarteira.findMany({ where, orderBy: { criadoEm: "asc" } });

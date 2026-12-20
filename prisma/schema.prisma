@@ -381,6 +381,11 @@ model Aplicacao {
   criadoEm DateTime        @default(now())
   liberaEm DateTime
 
+  // true quando o lote nasceu da reaplicação de PLR/bônus RECEBIDO por transferência de outro
+  // investidor (carência de 120 dias em vez de 90) — esse lote não entra no saque de emergência
+  // em carência: só sai depois de liberaEm.
+  carenciaEstendida Boolean @default(false)
+
   comprovante     Bytes?
   comprovanteNome String?
   comprovanteTipo String?

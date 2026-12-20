@@ -183,6 +183,7 @@ async function realizarSaqueAssistido(
   chavePixTexto: string,
   chavePixTipo: string
 ): Promise<string | null> {
+  if (tipo === "BONUS") return "Bônus não pode ser sacado — só reaplicado.";
   const config = await getConfiguracao();
   const ehCapital = tipo === "CAPITAL" || tipo === "CAPITAL_CARENCIA";
   const automatico = ehCapital ? config.modoSaqueCapital === "AUTOMATICO" : config.modoSaqueRendimento === "AUTOMATICO";

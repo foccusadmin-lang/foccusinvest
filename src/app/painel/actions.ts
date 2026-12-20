@@ -785,7 +785,7 @@ export async function solicitarSaqueEmergencia(
   const incluirRendimento = String(formData.get("incluirRendimento") ?? "0") === "1";
 
   const resumo = await getResumoCarteira(userId);
-  const rendimentoDisponivel = resumo.distribuicoesDisponiveis;
+  const rendimentoDisponivel = resumo.rendimentoSacavel;
 
   const resultado = await executarSaqueEmergencial({
     userId,

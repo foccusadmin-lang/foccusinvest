@@ -104,7 +104,9 @@ export function AcoesRapidas({
   capitalPrincipal,
   capitalDisponivel,
   capitalCarencia,
+  capitalCarenciaEmergencia,
   rendimentoDisponivel,
+  rendimentoSacavel,
   distribuicoesAcumuladas,
   proximaLiberacao,
   moeda = "BRL",
@@ -130,6 +132,10 @@ export function AcoesRapidas({
   capitalPrincipal: number;
   capitalDisponivel: number;
   capitalCarencia: number;
+  /** Capital em carência que cabe no saque de emergência (sem lotes de 120 dias). */
+  capitalCarenciaEmergencia: number;
+  /** Rendimento que pode ser SACADO (sem o PLR recebido por transferência, só reaplicável). */
+  rendimentoSacavel: number;
   rendimentoDisponivel: number;
   distribuicoesAcumuladas: number;
   proximaLiberacao: Date | null;
@@ -330,14 +336,14 @@ export function AcoesRapidas({
         <SaqueEmergenciaModal
           onClose={() => setAberto(null)}
           liberacao={liberacaoEmergencial}
-          rendimentoDisponivel={rendimentoDisponivel}
+          rendimentoDisponivel={rendimentoSacavel}
           moeda={moeda}
         />
       )}
       {aberto === "saque-emergencia-carencia" && (
         <SaqueEmergenciaCarenciaModal
           onClose={() => setAberto(null)}
-          capitalCarencia={capitalCarencia}
+          capitalCarencia={capitalCarenciaEmergencia}
           moeda={moeda}
         />
       )}
@@ -386,7 +392,7 @@ export function AcoesRapidas({
             onClose={() => setAberto(null)}
             capitalDisponivel={capitalDisponivel}
             capitalCarencia={capitalCarencia}
-            rendimentoDisponivel={rendimentoDisponivel}
+            rendimentoDisponivel={rendimentoSacavel}
             proximaLiberacao={proximaLiberacao}
             moeda={moeda}
             saldoParaReaplicar={saldoParaReaplicar}

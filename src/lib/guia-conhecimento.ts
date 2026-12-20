@@ -120,6 +120,8 @@ export function montarContextoUsuario(dados: {
   capitalDisponivel: number;
   capitalCarencia: number;
   rendimentoDisponivel: number;
+  rendimentoSacavel: number;
+  saldoTransferidoDisponivel: number;
   bonusDisponivel: number;
   incentivoLiderancaDisponivel: number;
   aportesAnteriores: number;
@@ -133,8 +135,10 @@ export function montarContextoUsuario(dados: {
 - Capital total: R$ ${dados.capitalPrincipal.toFixed(2)}
 - Capital disponível pra saque: R$ ${dados.capitalDisponivel.toFixed(2)}
 - Capital em carência: R$ ${dados.capitalCarencia.toFixed(2)}
-- Rendimento disponível: R$ ${dados.rendimentoDisponivel.toFixed(2)}
-- Bônus de indicação disponível: R$ ${dados.bonusDisponivel.toFixed(2)}
+- Rendimento disponível (pra reaplicar): R$ ${dados.rendimentoDisponivel.toFixed(2)}
+- Rendimento que pode ser sacado: R$ ${dados.rendimentoSacavel.toFixed(2)}
+- Bônus de indicação disponível (nunca sacado, só reaplicado): R$ ${dados.bonusDisponivel.toFixed(2)}
+- Saldo (PLR + bônus) recebido por transferência de outro investidor, ainda disponível: R$ ${dados.saldoTransferidoDisponivel.toFixed(2)} — não pode ser sacado, só reaplicado, e o lote reaplicado tem carência de 120 dias (não de 90)
 - Incentivo de liderança disponível: R$ ${dados.incentivoLiderancaDisponivel.toFixed(2)}
 - Quantos aportes já fez: ${dados.aportesAnteriores}
 - Quantos saques já solicitou: ${dados.saquesAnteriores}

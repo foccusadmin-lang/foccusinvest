@@ -459,7 +459,8 @@ export async function executarSaqueEmergenciaCarencia(
 
   const resumo = await getResumoCarteira(userId);
   const { taxa: taxaAntecipacao, valorBruto, valorLiquido: valorAPagar } = calcularSaqueCarencia(valorDigitado);
-  if (valorBruto > resumo.capitalCarencia + EPSILON) {
+  // Lotes de 120 dias (PLR/bônus recebido por transferência, reaplicado) ficam de fora até o fim da carência.
+  if (valorBruto > resumo.capitalCarenciaEmergencia + EPSILON) {
     return { error: "O valor não pode passar do seu capital ainda em carência." };
   }
 
@@ -501,7 +502,7 @@ export async function executarSaqueEmergenciaCarencia(
           idempotencyKey,
         },
       });
-      await reservarCapitalParaSaqueAdmin(tx, userId, valorBruto, saque.id);
+      await reservarCapitalParaSaqueAdmin(tx, userId, valorBruto, saque.id, { ignorarCarenciaEstendida: true });
       await creditarTaxaSaqueCarencia(tx, investidorNome, taxaAntecipacao);
       await tx.logAuditoria.create({
         data: {
