@@ -43,6 +43,7 @@ export default async function PainelPage() {
   const liberacaoEmergencial = await obterLiberacaoAtivaDoUsuario(user.id);
   const reaplicacaoAutomaticaServicoAtivo = await usuarioTemServicoAtivo(user.id, "REAPLICACAO_AUTOMATICA");
   const saqueEmergenciaServicoAtivo = await usuarioTemServicoAtivo(user.id, "SAQUE_EMERGENCIA");
+  const transferenciaServicoAtivo = await usuarioTemServicoAtivo(user.id, "TRANSFERENCIA_USUARIOS");
   const configuracao = await getConfiguracao();
   const secoesPainel = secoesDaConfiguracao(configuracao);
   // Só busca o que de fato vai ser exibido (a vitrine alimenta Estratégia, Comparativo e o Perfil
@@ -99,6 +100,7 @@ export default async function PainelPage() {
         reaplicacaoAutomatica: user.reaplicacaoAutomatica,
         reaplicacaoAutomaticaServicoAtivo,
         saqueEmergenciaServicoAtivo,
+        transferenciaServicoAtivo,
         bloqueioSaque: bloqueioDaConfiguracao(configuracao),
       }}
       resumo={resumo}

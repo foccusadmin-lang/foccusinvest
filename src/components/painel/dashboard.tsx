@@ -66,6 +66,7 @@ export type PainelUsuario = {
   reaplicacaoAutomatica?: boolean;
   reaplicacaoAutomaticaServicoAtivo?: boolean;
   saqueEmergenciaServicoAtivo?: boolean;
+  transferenciaServicoAtivo?: boolean;
   /** Saques pausados pelo admin, com a mensagem a mostrar. */
   bloqueioSaque?: BloqueioSaque;
 };
@@ -308,6 +309,7 @@ export function PainelDashboard({
           reaplicacaoAutomatica={usuario.reaplicacaoAutomatica ?? false}
           reaplicacaoAutomaticaServicoAtivo={usuario.reaplicacaoAutomaticaServicoAtivo ?? false}
           saqueEmergenciaServicoAtivo={usuario.saqueEmergenciaServicoAtivo ?? false}
+          transferenciaServicoAtivo={usuario.transferenciaServicoAtivo ?? false}
           bloqueioSaque={usuario.bloqueioSaque}
         />
 

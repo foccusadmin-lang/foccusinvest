@@ -123,6 +123,7 @@ export function AcoesRapidas({
   reaplicacaoAutomatica,
   reaplicacaoAutomaticaServicoAtivo,
   saqueEmergenciaServicoAtivo,
+  transferenciaServicoAtivo,
   bloqueioSaque,
 }: {
   primeiroNome: string;
@@ -153,6 +154,8 @@ export function AcoesRapidas({
   reaplicacaoAutomatica: boolean;
   reaplicacaoAutomaticaServicoAtivo: boolean;
   saqueEmergenciaServicoAtivo: boolean;
+  /** Serviço "Transferência entre usuários" ativo — mostra o botão de transferência de saldo. */
+  transferenciaServicoAtivo?: boolean;
   bloqueioSaque?: BloqueioSaque;
 }) {
   const [aberto, setAberto] = useState<TipoAcao | null>(null);
@@ -257,6 +260,16 @@ export function AcoesRapidas({
         >
           <IconHeart width={16} height={16} /> Doar para uma entidade
         </LinkButton>
+
+        {transferenciaServicoAtivo && (
+          <LinkButton
+            href="/painel/transferencia"
+            variant="ghost"
+            className="w-full justify-start border border-gold/40 text-gold-light hover:bg-gold/10"
+          >
+            <IconUsers width={16} height={16} /> Transferência de saldo entre usuários
+          </LinkButton>
+        )}
 
         <LinkButton
           href={LINK_GRUPO_FOCCUS}

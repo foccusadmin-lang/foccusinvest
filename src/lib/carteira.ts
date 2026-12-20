@@ -595,9 +595,21 @@ export async function reaplicarAutomaticamenteSeNecessario(tx: TxClient, userId:
  *  lidar com ele ainda; sem esse filtro, um usuário com capital em ambas as moedas correria o
  *  risco real de ter USDT consumido por engano numa operação que era pra mexer só em R$. Lança
  *  SaldoInsuficienteError se a origem não tiver capital livre (em R$) suficiente. */
-export async function reduzirCapitalLivre(tx: TxClient, userId: string, valor: number): Promise<void> {
+export async function reduzirCapitalLivre(
+  tx: TxClient,
+  userId: string,
+  valor: number,
+  /** Só lotes já liberados (fora de carência) — usado na transferência feita pelo próprio
+   *  investidor, que só pode mexer no capital disponível pra saque. */
+  somenteLiberado = false
+): Promise<void> {
   const lotes = await tx.aplicacao.findMany({
-    where: { userId, status: "CONFIRMADA", moeda: { not: "USDT" } },
+    where: {
+      userId,
+      status: "CONFIRMADA",
+      moeda: { not: "USDT" },
+      ...(somenteLiberado ? { liberaEm: { lte: new Date() } } : {}),
+    },
     orderBy: { criadoEm: "asc" },
   });
 
@@ -613,7 +625,11 @@ export async function reduzirCapitalLivre(tx: TxClient, userId: string, valor: n
   );
 
   if (restante > EPSILON) {
-    throw new SaldoInsuficienteError("O investidor de origem não tem capital livre suficiente pra essa transferência.");
+    throw new SaldoInsuficienteError(
+      somenteLiberado
+        ? "Você não tem capital disponível (fora de carência) suficiente pra essa transferência."
+        : "O investidor de origem não tem capital livre suficiente pra essa transferência."
+    );
   }
 }
 
@@ -623,11 +639,19 @@ export async function reduzirCapitalLivre(tx: TxClient, userId: string, valor: n
  * 90 dias, como qualquer capital novo) pro destino. Tudo dentro da mesma transação: ou as duas
  * pontas acontecem, ou nenhuma.
  */
+export type OpcoesTransferencia = {
+  /** Transferência feita pelo PRÓPRIO investidor (serviço "Transferência entre usuários"): só
+   *  capital já liberado, só rendimento/bônus próprio (nunca o que ele mesmo recebeu por
+   *  transferência) e o lote do destino é marcado TRANSFERENCIA_ENTRE_USUARIOS. */
+  porInvestidor?: boolean;
+};
+
 export async function transferirCapitalEntreUsuarios(
   tx: TxClient,
   origemUserId: string,
   destinoUserId: string,
-  valor: number
+  valor: number,
+  opcoes: OpcoesTransferencia = {}
 ): Promise<void> {
   if (origemUserId === destinoUserId) {
     throw new Error("A origem e o destino da transferência não podem ser o mesmo investidor.");
@@ -636,14 +660,14 @@ export async function transferirCapitalEntreUsuarios(
     throw new Error("Informe um valor válido para a transferência.");
   }
 
-  await reduzirCapitalLivre(tx, origemUserId, valor);
+  await reduzirCapitalLivre(tx, origemUserId, valor, !!opcoes.porInvestidor);
 
   await tx.aplicacao.create({
     data: {
       userId: destinoUserId,
       valor,
       moeda: "BRL",
-      origem: "TRANSFERENCIA",
+      origem: opcoes.porInvestidor ? "TRANSFERENCIA_ENTRE_USUARIOS" : "TRANSFERENCIA",
       status: "CONFIRMADA",
       liberaEm: calcularLiberacao(),
     },
@@ -669,7 +693,8 @@ export async function transferirCreditoEntreUsuarios(
   destinoUserId: string,
   tipo: "RENDIMENTO" | "BONUS",
   valor: number,
-  nomeOrigem: string
+  nomeOrigem: string,
+  opcoes: OpcoesTransferencia = {}
 ): Promise<void> {
   if (origemUserId === destinoUserId) {
     throw new Error("A origem e o destino da transferência não podem ser o mesmo investidor.");
@@ -678,13 +703,17 @@ export async function transferirCreditoEntreUsuarios(
     throw new Error("Informe um valor válido para a transferência.");
   }
 
+  const excluir: Prisma.CreditoCarteiraWhereInput[] = [];
+  if (tipo === "RENDIMENTO") excluir.push({ origem: { startsWith: ORIGEM_INCENTIVO } });
+  if (opcoes.porInvestidor) excluir.push({ origem: { startsWith: ORIGEM_TRANSFERENCIA_SALDO } });
+
   const disponiveis = await tx.creditoCarteira.findMany({
     where: {
       userId: origemUserId,
       tipo,
       utilizadoEm: null,
       solicitacaoSaqueId: null,
-      ...(tipo === "RENDIMENTO" ? { NOT: { origem: { startsWith: ORIGEM_INCENTIVO } } } : {}),
+      ...(excluir.length > 0 ? { NOT: excluir } : {}),
     },
     orderBy: { criadoEm: "asc" },
   });
@@ -747,17 +776,18 @@ export async function transferirSaldoEntreUsuarios(
   origemUserId: string,
   destinoUserId: string,
   valores: ValoresTransferencia,
-  nomeOrigem: string
+  nomeOrigem: string,
+  opcoes: OpcoesTransferencia = {}
 ): Promise<void> {
   if (valores.capital <= 0 && valores.rendimento <= 0 && valores.bonus <= 0) {
     throw new Error("Informe um valor pra pelo menos um tipo de saldo.");
   }
-  if (valores.capital > 0) await transferirCapitalEntreUsuarios(tx, origemUserId, destinoUserId, valores.capital);
+  if (valores.capital > 0) await transferirCapitalEntreUsuarios(tx, origemUserId, destinoUserId, valores.capital, opcoes);
   if (valores.rendimento > 0) {
-    await transferirCreditoEntreUsuarios(tx, origemUserId, destinoUserId, "RENDIMENTO", valores.rendimento, nomeOrigem);
+    await transferirCreditoEntreUsuarios(tx, origemUserId, destinoUserId, "RENDIMENTO", valores.rendimento, nomeOrigem, opcoes);
   }
   if (valores.bonus > 0) {
-    await transferirCreditoEntreUsuarios(tx, origemUserId, destinoUserId, "BONUS", valores.bonus, nomeOrigem);
+    await transferirCreditoEntreUsuarios(tx, origemUserId, destinoUserId, "BONUS", valores.bonus, nomeOrigem, opcoes);
   }
 }
 

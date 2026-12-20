@@ -34,7 +34,7 @@ export const NOME_SERVICO: Record<CodigoServico, string> = {
 
 export const DESCRICAO_SERVICO: Record<CodigoServico, string> = {
   TRANSFERENCIA_USUARIOS:
-    "Transfira valores do seu capital disponível para saque diretamente para outro investidor ativo no sistema.",
+    "Transfira capital disponível para saque, rendimento (PLR) e/ou bônus, em valor parcial ou total, diretamente para outro investidor ativo no sistema.",
   REAPLICACAO_AUTOMATICA:
     "Configure a reaplicação automática do seu rendimento, bônus e/ou incentivo de liderança, sem precisar reaplicar manualmente.",
   ASSESSORIA_CONTABIL: "Atendimento direto por WhatsApp para tirar dúvidas contábeis.",
