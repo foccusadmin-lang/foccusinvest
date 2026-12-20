@@ -168,7 +168,10 @@ export function AcoesRapidas({
 
   return (
     <>
-      <section data-tour="acoes-rapidas" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <section
+        data-tour="acoes-rapidas"
+        className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${transferenciaServicoAtivo ? "lg:grid-cols-6" : "lg:grid-cols-5"}`}
+      >
         <Button
           variant="gold"
           className="w-full"
@@ -242,6 +245,12 @@ export function AcoesRapidas({
         >
           <IconPackage width={16} height={16} /> Aplicação em bens
         </Button>
+
+        {transferenciaServicoAtivo && (
+          <LinkButton href="/painel/transferencia" variant="outline" className="w-full" data-tour="transferencia">
+            <IconUsers width={16} height={16} /> Transferência de saldo
+          </LinkButton>
+        )}
       </section>
 
       <p className="mt-2 text-center text-xs text-muted sm:text-left">
@@ -260,16 +269,6 @@ export function AcoesRapidas({
         >
           <IconHeart width={16} height={16} /> Doar para uma entidade
         </LinkButton>
-
-        {transferenciaServicoAtivo && (
-          <LinkButton
-            href="/painel/transferencia"
-            variant="ghost"
-            className="w-full justify-start border border-gold/40 text-gold-light hover:bg-gold/10"
-          >
-            <IconUsers width={16} height={16} /> Transferência de saldo entre usuários
-          </LinkButton>
-        )}
 
         <LinkButton
           href={LINK_GRUPO_FOCCUS}

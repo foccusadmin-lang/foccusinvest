@@ -28,6 +28,7 @@ export default async function PreviewPainelPage({
         moeda: "BRL",
         modoBonusIndicacao: "MANUAL",
         ehLider,
+        transferenciaServicoAtivo: true,
         bloqueioSaque:
           bloqueado === "1"
             ? { capital: true, rendimento: true, mensagem: "Saques pausados temporariamente.\n\nExemplo de comunicado do administrador." }
