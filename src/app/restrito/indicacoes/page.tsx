@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { ORIGEM_TRANSFERENCIA_SALDO } from "@/lib/carteira";
 import { formatMoeda } from "@/lib/format";
 import { IndicacoesLista } from "./indicacoes-lista";
 
@@ -20,7 +21,7 @@ export default async function RestritoIndicacoesPage() {
     }),
     prisma.creditoCarteira.groupBy({
       by: ["userId"],
-      where: { tipo: "BONUS" },
+      where: { tipo: "BONUS", NOT: { origem: { startsWith: ORIGEM_TRANSFERENCIA_SALDO } } },
       _sum: { valor: true },
     }),
   ]);

@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { getResumoCarteira } from "@/lib/carteira";
+import { getResumoCarteira, ORIGEM_TRANSFERENCIA_SALDO } from "@/lib/carteira";
 import { limitesDoDiaBrasilia } from "@/lib/datas";
 import { formatMoeda } from "@/lib/format";
 import { enviarMensagemTelegram } from "@/lib/telegram";
@@ -110,6 +110,8 @@ export async function calcularResumoPeriodo(inicio: Date, fim: Date): Promise<Re
   // (aquilo ali é receita/fundo de caixa, não distribuição).
   const rendimentoLancado = creditosRendimentoPeriodo
     .filter((c) => !administradora || c.userId !== administradora.id)
+    // Transferência entre investidores move saldo que já foi contado ao ser creditado.
+    .filter((c) => !c.origem.startsWith(ORIGEM_TRANSFERENCIA_SALDO))
     .reduce((acc, c) => acc + c.valor, 0);
 
   const saldoFundoCaixa = administradora

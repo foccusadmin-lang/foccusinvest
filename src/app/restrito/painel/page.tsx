@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { ORIGEM_TRANSFERENCIA_SALDO } from "@/lib/carteira";
 import { SummaryCard } from "@/components/painel/summary-card";
 import { formatMoeda } from "@/lib/format";
 import { getConfiguracao } from "@/lib/configuracao";
@@ -51,7 +52,10 @@ export default async function RestritoPainelPage() {
       where: { status: { in: ["CONFIRMADA", "SAQUE_SOLICITADO"] }, moeda: "USDT" },
       _sum: { valor: true },
     }),
-    prisma.creditoCarteira.aggregate({ where: { tipo: "RENDIMENTO" }, _sum: { valor: true } }),
+    prisma.creditoCarteira.aggregate({
+      where: { tipo: "RENDIMENTO", NOT: { origem: { startsWith: ORIGEM_TRANSFERENCIA_SALDO } } },
+      _sum: { valor: true },
+    }),
     prisma.creditoCarteira.groupBy({
       by: ["userId"],
       where: {

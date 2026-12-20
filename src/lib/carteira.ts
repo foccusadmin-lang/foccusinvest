@@ -187,7 +187,7 @@ export async function getResumoCarteira(userId: string): Promise<ResumoFinanceir
   for (const c of creditos) {
     if (c.tipo !== "RENDIMENTO") continue;
     // "Evolução dos rendimentos" é só PLR — o incentivo de liderança tem o próprio cartão.
-    if (c.origem.startsWith("Incentivo de liderança")) continue;
+    if (c.origem.startsWith("Incentivo de liderança") || c.origem.startsWith(ORIGEM_TRANSFERENCIA_SALDO)) continue;
     const chave = sextaDaSemanaDe(c.criadoEm);
     totaisPorSemana.set(chave, (totaisPorSemana.get(chave) ?? 0) + c.valor);
   }
@@ -558,6 +558,117 @@ export async function transferirCapitalEntreUsuarios(
       liberaEm: calcularLiberacao(),
     },
   });
+}
+
+/** Prefixo do `origem` dos créditos de rendimento/bônus recebidos por transferência entre
+ *  investidores — serve pra relatórios e totais não contarem a transferência como rendimento ou
+ *  bônus novo (o valor já foi contado quando foi creditado pra origem). */
+export const ORIGEM_TRANSFERENCIA_SALDO = "Transferência de saldo";
+
+const ORIGEM_INCENTIVO = "Incentivo de liderança";
+
+/**
+ * Move rendimento (só PLR — o incentivo de liderança fica de fora, é atrelado ao líder) ou bônus
+ * disponível de um investidor pra outro. Consome o saldo livre da origem (FIFO, dividindo a última
+ * linha se for parcial, preservando a data original da linha) e cria UM crédito novo pro destino,
+ * já disponível (rendimento/bônus não têm carência). Deve rodar dentro de uma transação.
+ */
+export async function transferirCreditoEntreUsuarios(
+  tx: TxClient,
+  origemUserId: string,
+  destinoUserId: string,
+  tipo: "RENDIMENTO" | "BONUS",
+  valor: number,
+  nomeOrigem: string
+): Promise<void> {
+  if (origemUserId === destinoUserId) {
+    throw new Error("A origem e o destino da transferência não podem ser o mesmo investidor.");
+  }
+  if (!valor || valor <= 0) {
+    throw new Error("Informe um valor válido para a transferência.");
+  }
+
+  const disponiveis = await tx.creditoCarteira.findMany({
+    where: {
+      userId: origemUserId,
+      tipo,
+      utilizadoEm: null,
+      solicitacaoSaqueId: null,
+      ...(tipo === "RENDIMENTO" ? { NOT: { origem: { startsWith: ORIGEM_INCENTIVO } } } : {}),
+    },
+    orderBy: { criadoEm: "asc" },
+  });
+
+  const consumidosPorInteiro: string[] = [];
+  const restante = await consumirFIFO(
+    disponiveis,
+    valor,
+    async (credito) => {
+      consumidosPorInteiro.push(credito.id);
+    },
+    async (credito, _valorConsumido, valorRestanteNaLinha) => {
+      const cheio = await tx.creditoCarteira.findUniqueOrThrow({ where: { id: credito.id } });
+      await tx.creditoCarteira.update({ where: { id: credito.id }, data: { valor: valorRestanteNaLinha } });
+      await tx.creditoCarteira.create({
+        data: {
+          userId: origemUserId,
+          tipo: cheio.tipo,
+          valor: cheio.valor - valorRestanteNaLinha,
+          moeda: cheio.moeda,
+          origem: cheio.origem,
+          criadoEm: cheio.criadoEm,
+          utilizadoEm: new Date(),
+        },
+      });
+    }
+  );
+
+  if (restante > EPSILON) {
+    throw new SaldoInsuficienteError(
+      `Saldo de ${tipo === "RENDIMENTO" ? "rendimento (PLR)" : "bônus"} disponível insuficiente na origem.`
+    );
+  }
+
+  if (consumidosPorInteiro.length > 0) {
+    await tx.creditoCarteira.updateMany({
+      where: { id: { in: consumidosPorInteiro } },
+      data: { utilizadoEm: new Date() },
+    });
+  }
+
+  await tx.creditoCarteira.create({
+    data: {
+      userId: destinoUserId,
+      tipo,
+      valor,
+      moeda: "BRL",
+      origem: `${ORIGEM_TRANSFERENCIA_SALDO} — ${nomeOrigem}`,
+    },
+  });
+}
+
+export type ValoresTransferencia = { capital: number; rendimento: number; bonus: number };
+
+/** Transfere capital, rendimento (PLR) e/ou bônus (qualquer combinação, parcial ou total de cada)
+ *  de um investidor pra outro numa única transação: ou todos os valores pedidos passam, ou
+ *  nenhum. Valor 0 num tipo = não transfere esse tipo. */
+export async function transferirSaldoEntreUsuarios(
+  tx: TxClient,
+  origemUserId: string,
+  destinoUserId: string,
+  valores: ValoresTransferencia,
+  nomeOrigem: string
+): Promise<void> {
+  if (valores.capital <= 0 && valores.rendimento <= 0 && valores.bonus <= 0) {
+    throw new Error("Informe um valor pra pelo menos um tipo de saldo.");
+  }
+  if (valores.capital > 0) await transferirCapitalEntreUsuarios(tx, origemUserId, destinoUserId, valores.capital);
+  if (valores.rendimento > 0) {
+    await transferirCreditoEntreUsuarios(tx, origemUserId, destinoUserId, "RENDIMENTO", valores.rendimento, nomeOrigem);
+  }
+  if (valores.bonus > 0) {
+    await transferirCreditoEntreUsuarios(tx, origemUserId, destinoUserId, "BONUS", valores.bonus, nomeOrigem);
+  }
 }
 
 export type DebitoServico = { rendimento: number; bonus: number; capital: number };
