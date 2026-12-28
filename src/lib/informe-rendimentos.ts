@@ -302,7 +302,7 @@ function paginasCombinadas(pdf: EscritorPdf, i: Informe, irt: ResumoIrt, emitido
   pdf.item("Razão social", EMPRESA.razaoSocial);
   pdf.item("CNPJ", EMPRESA.cnpj);
   pdf.texto(
-    "IRT - Invest Right Time era o projeto de investimento que passou a ser a Foccus Invest. Ele não tinha CNPJ próprio e usava nas transações o CNPJ acima.",
+    "IRT - Invest Right Time (\"Investe Certo\") era o nome do projeto de investimento antes da Foccus Invest. Ele não tinha CNPJ próprio e usava nas transações o CNPJ acima.",
     { tamanho: 8, cinza: true }
   );
 
