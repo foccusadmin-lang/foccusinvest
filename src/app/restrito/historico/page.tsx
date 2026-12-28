@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { formatMoeda, formatData } from "@/lib/format";
 import { getResumoCarteira } from "@/lib/carteira";
 import { BuscaInvestidor } from "./busca-investidor";
+import { PainelDownloads } from "@/components/historico/painel-downloads";
+import { identificar, selectIdentificacao } from "@/lib/identificacao";
 import { DestaqueInvestidor, type ResumoInvestidor } from "@/components/admin/destaque-investidor";
 
 type Lancamento = {
@@ -168,6 +170,12 @@ export default async function RestritoHistoricoPage({
     );
   }
 
+  const investidoresParaBaixar = (
+    await prisma.user.findMany({ select: { id: true, ...selectIdentificacao } })
+  )
+    .map((u) => ({ id: u.id, nome: `${identificar(u).nome} — ${u.email}` }))
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+
   return (
     <div>
       <h1 className="text-2xl font-bold text-foreground">Histórico completo</h1>
@@ -177,7 +185,9 @@ export default async function RestritoHistoricoPage({
           : `Últimos ${lancamentos.length} lançamentos de toda a plataforma.`}
       </p>
 
-      <div className="mt-4">
+      <PainelDownloads base="/restrito/historico" investidores={investidoresParaBaixar} />
+
+      <div className="mt-6">
         <BuscaInvestidor valorInicial={busca} />
       </div>
 

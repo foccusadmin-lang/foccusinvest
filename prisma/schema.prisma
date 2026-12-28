@@ -217,6 +217,7 @@ model User {
   faqsGuiaCriadas FaqGuia[]
 
   contratosServico  ContratoServico[]
+  saldosAnuais      SaldoAnual[]
   servicosLiberados ContratoServico[] @relation("ServicoLiberadoPor")
   cobrancasServico  CobrancaServico[]
   benchmarksCriados BenchmarkMercado[]
@@ -1004,4 +1005,22 @@ model LiberacaoIncentivoDiaria {
   id       String   @id @default(cuid())
   dia      DateTime @unique
   criadoEm DateTime @default(now())
+}
+
+// Foto do saldo de cada investidor na virada do ano (31/12, horário de Brasília), usada no
+// Informe de Rendimentos. Não dá pra reconstruir depois: lotes e créditos são divididos,
+// consumidos e apagados ao longo do tempo. Gravada uma única vez por ano (ver lib/fechamento-anual.ts).
+model SaldoAnual {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ano         Int
+  capital     Float
+  capitalUsdt Float
+  rendimento  Float
+  bonus       Float
+  aReceber    Float
+  geradoEm    DateTime @default(now())
+
+  @@unique([userId, ano])
 }

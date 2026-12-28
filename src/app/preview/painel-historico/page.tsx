@@ -4,6 +4,7 @@ import { AplicacoesHistorico } from "@/app/painel/historico/aplicacoes-historico
 import { SaquesHistorico } from "@/app/painel/historico/saques-historico";
 import { RendimentosHistorico } from "@/app/painel/historico/rendimentos-historico";
 import { BonusHistorico } from "@/app/painel/historico/bonus-historico";
+import { PainelDownloads } from "@/components/historico/painel-downloads";
 
 const agora = Date.now();
 const dia = 24 * 60 * 60 * 1000;
@@ -43,6 +44,8 @@ export default function PreviewPainelHistoricoPage() {
         <p className="mt-1 text-sm text-muted">
           Suas aplicações, saques e créditos de PLR/rendimento, agrupados por mês.
         </p>
+
+        <PainelDownloads base="/painel/historico" />
 
         <p className="mb-3 mt-8 text-xs font-semibold uppercase tracking-[0.15em] text-muted">Aplicações</p>
         <AplicacoesHistorico itens={aplicacoes} />

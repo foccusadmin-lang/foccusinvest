@@ -3,6 +3,7 @@ import { AdminNav } from "@/components/admin/admin-nav";
 import { liberarIncentivoAutomaticoSeNecessario } from "@/lib/incentivo-lideranca";
 import { processarDiasPendentes } from "@/lib/plr-automatico";
 import { liberarSaquesEmergenciaCarenciaVencidos } from "@/lib/emergencia";
+import { garantirFechamentoAnual } from "@/lib/fechamento-anual";
 
 export default async function RestritoLayout({
   children,
@@ -33,6 +34,9 @@ export default async function RestritoLayout({
   await liberarSaquesEmergenciaCarenciaVencidos().catch((e) =>
     console.error("Falha no fallback da liberação do saque de emergência:", e)
   );
+
+  // Foto do saldo de 31/12 pro Informe de Rendimentos (só age de 1 a 3 de janeiro).
+  await garantirFechamentoAnual().catch((e) => console.error("Falha no fallback do fechamento anual:", e));
 
   return (
     <div className="min-h-screen bg-background">

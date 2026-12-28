@@ -1,3 +1,4 @@
+import { PainelDownloads } from "@/components/historico/painel-downloads";
 import { formatMoeda, formatData } from "@/lib/format";
 import { BuscaInvestidor } from "@/app/restrito/historico/busca-investidor";
 import { AdminPreviewShell } from "../_admin-shell";
@@ -13,12 +14,15 @@ const lancamentos = [
 ];
 
 export default function PreviewAdminHistoricoPage() {
+  const investidores = [{ id: "u1", nome: "Waldir Rodrigues Custódio — waldir@exemplo.com" }];
   return (
     <AdminPreviewShell>
       <h1 className="text-2xl font-bold text-foreground">Histórico completo</h1>
       <p className="mt-1 text-sm text-muted">Últimos {lancamentos.length} lançamentos de toda a plataforma.</p>
 
-      <div className="mt-4">
+      <PainelDownloads base="/restrito/historico" investidores={investidores} />
+
+      <div className="mt-6">
         <BuscaInvestidor valorInicial="" />
       </div>
 

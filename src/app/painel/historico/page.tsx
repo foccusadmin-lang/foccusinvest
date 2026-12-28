@@ -7,6 +7,7 @@ import { AplicacoesHistorico } from "./aplicacoes-historico";
 import { SaquesHistorico } from "./saques-historico";
 import { RendimentosHistorico } from "./rendimentos-historico";
 import { BonusHistorico } from "./bonus-historico";
+import { PainelDownloads } from "@/components/historico/painel-downloads";
 import { ORIGEM_INCENTIVO_PREFIXO } from "@/lib/incentivo-lideranca";
 
 export default async function HistoricoPage() {
@@ -90,6 +91,8 @@ export default async function HistoricoPage() {
         <p className="mt-1 text-sm text-muted">
           Suas aplicações, saques e créditos de PLR/rendimento, agrupados por dia.
         </p>
+
+        <PainelDownloads base="/painel/historico" />
 
         <p className="mb-3 mt-8 text-xs font-semibold uppercase tracking-[0.15em] text-muted">
           Aplicações
