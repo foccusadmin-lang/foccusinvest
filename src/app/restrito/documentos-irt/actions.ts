@@ -39,7 +39,7 @@ export async function vincularDocumentoIrt(documentoId: string, userId: string |
   const adminId = await exigirAdmin();
   const doc = await prisma.documentoLegado.update({
     where: { id: documentoId },
-    data: { userId, publicado: false, publicadoEm: null },
+    data: { userId, publicado: false, publicadoEm: null, informeForcado: false },
     select: { nomeReferencia: true, user: { select: { email: true } } },
   });
   await auditar(adminId, "vincular_documento_irt", `${doc.nomeReferencia} -> ${doc.user?.email ?? "sem investidor"}`);
@@ -66,6 +66,14 @@ export async function despublicarDocumentoIrt(documentoId: string): Promise<void
     select: { nomeReferencia: true },
   });
   await auditar(adminId, "despublicar_documento_irt", doc.nomeReferencia);
+  atualizarTelas();
+}
+
+/** Soma (ou deixa de somar) o IRT no Informe de Rendimentos mesmo sem o capital fechar. */
+export async function forcarInformeIrt(userId: string, forcar: boolean): Promise<void> {
+  const adminId = await exigirAdmin();
+  await prisma.documentoLegado.updateMany({ where: { userId }, data: { informeForcado: forcar } });
+  await auditar(adminId, forcar ? "somar_irt_no_informe" : "desfazer_irt_no_informe", userId);
   atualizarTelas();
 }
 

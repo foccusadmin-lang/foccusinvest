@@ -6,6 +6,7 @@ import {
   despublicarDocumentoIrt,
   enviarDocumentoIrt,
   excluirDocumentoIrt,
+  forcarInformeIrt,
   publicarDocumentosIrt,
   vincularDocumentoIrt,
 } from "./actions";
@@ -19,7 +20,12 @@ export type DocumentoLinha = {
   publicado: boolean;
   investidor: string | null;
   aprovado: boolean;
+  userId: string | null;
+  /** Situação no Informe de Rendimentos; null = sem investidor ou arquivo em PDF. */
+  informe: { fecha: boolean; forcado: boolean; capitalIrt: number; capitalFoccus: number; motivo: string | null } | null;
 };
+
+const reais = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 const ABAS = {
   conferir: "A conferir",
@@ -53,6 +59,7 @@ export function DocumentosIrt({
     (d) => !termo || `${d.nomeReferencia} ${d.investidor ?? ""} ${d.loginIrt ?? ""}`.toLowerCase().includes(termo)
   );
   const publicaveis = visiveis.filter((d) => !d.publicado && d.aprovado);
+  const foraDoInforme = documentos.filter((d) => d.informe && !d.informe.fecha && !d.informe.forcado).length;
 
   async function enviar(arquivos: FileList | null) {
     if (!arquivos?.length) return;
@@ -145,6 +152,11 @@ export function DocumentosIrt({
         )}
       </div>
 
+      <p className="text-xs text-muted">
+        O Informe de Rendimentos de 2026 soma o IRT para quem está publicado e tem o capital fechando com o que entrou
+        na Foccus. {foraDoInforme > 0 && `${foraDoInforme} documento(s) com investidor precisam da sua conferência.`}
+      </p>
+
       <datalist id="investidores-irt">
         {investidores.map((i) => (
           <option key={i.id} value={i.rotulo} />
@@ -193,6 +205,30 @@ export function DocumentosIrt({
                   />
                   {d.investidor && !d.aprovado && (
                     <p className="mt-1 text-xs text-amber-300">Cadastro ainda não aprovado: não dá pra publicar.</p>
+                  )}
+                  {d.informe && d.userId && (
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                      <span className={d.informe.fecha ? "text-emerald-300" : "text-amber-300"}>
+                        {d.informe.fecha
+                          ? "Informe: capital confere"
+                          : `Informe: ${d.informe.forcado ? "somado por você" : "não soma"} (${d.informe.motivo}; IRT ${reais(d.informe.capitalIrt)}, Foccus ${reais(d.informe.capitalFoccus)})`}
+                      </span>
+                      {!d.informe.fecha && (
+                        <button
+                          type="button"
+                          disabled={pendente}
+                          onClick={() => {
+                            const forcar = !d.informe!.forcado;
+                            if (!forcar || window.confirm(`Somar o IRT no informe de "${d.nomeReferencia}" mesmo sem conferir sozinho?`)) {
+                              executar(() => forcarInformeIrt(d.userId!, forcar));
+                            }
+                          }}
+                          className="font-semibold text-gold-light underline disabled:opacity-40"
+                        >
+                          {d.informe.forcado ? "Deixar de somar" : "Somar mesmo assim"}
+                        </button>
+                      )}
+                    </div>
                   )}
                 </td>
                 <td className="px-4 py-3">

@@ -189,7 +189,7 @@ export class EscritorPdf {
     this.y -= 5;
   }
 
-  tabela(colunas: { titulo: string; largura: number; direita?: boolean }[], linhas: string[][]) {
+  tabela(colunas: { titulo: string; largura: number; direita?: boolean }[], linhas: string[][], emNegrito: number[] = []) {
     const desenhar = (celulas: string[], fonte: PDFFont) => {
       this.y -= 8;
       let x = MARGEM;
@@ -203,10 +203,10 @@ export class EscritorPdf {
     const cabecalho = () => desenhar(colunas.map((c) => c.titulo), this.negrito);
     this.garantirEspaco(30);
     cabecalho();
-    for (const linha of linhas) {
+    linhas.forEach((linha, i) => {
       if (this.garantirEspaco(14)) cabecalho();
-      desenhar(linha, this.normal);
-    }
+      desenhar(linha, emNegrito.includes(i) ? this.negrito : this.normal);
+    });
   }
 
   async salvar(): Promise<Uint8Array> {

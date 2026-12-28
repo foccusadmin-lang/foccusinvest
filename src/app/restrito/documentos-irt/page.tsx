@@ -2,13 +2,16 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { identificar, selectIdentificacao } from "@/lib/identificacao";
+import { situacoesIrt } from "@/lib/informe-rendimentos";
 import { DocumentosIrt } from "./documentos-irt";
+
+export const maxDuration = 60;
 
 export default async function DocumentosIrtPage() {
   const session = await auth();
   if (session?.user?.perfil !== "ADMIN") redirect("/painel");
 
-  const [documentos, usuarios] = await Promise.all([
+  const [documentos, usuarios, situacoes] = await Promise.all([
     prisma.documentoLegado.findMany({
       orderBy: { nomeReferencia: "asc" },
       omit: { arquivo: true, hash: true },
@@ -18,6 +21,7 @@ export default async function DocumentosIrtPage() {
       where: { perfil: { in: ["USUARIO", "LIDER"] } },
       select: { id: true, ...selectIdentificacao },
     }),
+    situacoesIrt(),
   ]);
 
   return (
@@ -37,6 +41,8 @@ export default async function DocumentosIrtPage() {
           publicado: d.publicado,
           investidor: d.user ? `${identificar(d.user).nome} — ${d.user.email}` : null,
           aprovado: d.user?.statusCadastro === "APROVADO",
+          userId: d.userId,
+          informe: (d.userId && d.formato === "HTML" && situacoes.get(d.userId)) || null,
         }))}
         investidores={usuarios
           .map((u) => ({ id: u.id, rotulo: `${identificar(u).nome} — ${u.email}` }))

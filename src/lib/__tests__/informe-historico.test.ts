@@ -7,6 +7,7 @@ const db = vi.hoisted(() => ({
   creditoCarteira: { findMany: vi.fn(), groupBy: vi.fn() },
   solicitacaoSaque: { findMany: vi.fn(), groupBy: vi.fn() },
   saldoAnual: { findMany: vi.fn(), count: vi.fn(), createMany: vi.fn() },
+  documentoLegado: { findMany: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 
@@ -36,6 +37,7 @@ const credito = (tipo: string, valor: number, origem: string, data: string) => (
 beforeEach(() => {
   vi.clearAllMocks();
   db.user.findMany.mockResolvedValue([usuario]);
+  db.documentoLegado.findMany.mockResolvedValue([]);
   db.aplicacao.findMany.mockResolvedValue([
     aplicacao(1000, "NOVA_APLICACAO", "2026-08-10"),
     aplicacao(200, "REAPLICACAO", "2026-09-10"),
@@ -163,5 +165,33 @@ describe("fechamento anual", () => {
   it("não grava nada fora da janela", async () => {
     await garantirFechamentoAnual(agora);
     expect(db.saldoAnual.createMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("Informe combinado com o IRT", () => {
+  const html = `<h1>IRT - Invest Right Time</h1><table><tr><td>22/01/2026, 10:00:00</td><td>Teste (ABC)</td><td>application_approved</td><td>+R$ 500,00</td><td>Concluído</td><td>ok</td></tr></table>`;
+  const documento = (informeForcado = false) => ({ userId: "u1", arquivo: new Uint8Array(Buffer.from(html)), informeForcado });
+  const migrado = (valor: number) =>
+    db.aplicacao.findMany.mockResolvedValue([aplicacao(valor, "AJUSTE_ADMIN", "2026-08-07")]);
+
+  it("soma o documento publicado quando o capital fecha, e gera o PDF", async () => {
+    migrado(500);
+    db.documentoLegado.findMany.mockResolvedValue([documento()]);
+    const informes = await coletarInformes({ userId: "u1", ano: 2026 }, agora);
+    expect(informes[0].irt?.total.aportes).toBe(500);
+    expect(informes[0].aportes).toBe(0); // o capital migrado não vira aporte novo
+    expect(db.documentoLegado.findMany.mock.calls[0][0].where).toMatchObject({ userId: "u1", publicado: true });
+    expect(Buffer.from(await informesParaPdf(informes)).subarray(0, 4).toString()).toBe("%PDF");
+    expect(informesParaCsv(informes)[1]).toContain("somado");
+  });
+
+  it("sem fechar o capital só soma se o admin mandar", async () => {
+    migrado(10);
+    db.documentoLegado.findMany.mockResolvedValue([documento()]);
+    const [i] = await coletarInformes({ userId: "u1", ano: 2026 }, agora);
+    expect([i.irt, i.irtPendente]).toEqual([null, true]);
+
+    db.documentoLegado.findMany.mockResolvedValue([documento(true)]);
+    expect((await coletarInformes({ userId: "u1", ano: 2026 }, agora))[0].irt?.total.aportes).toBe(500);
   });
 });

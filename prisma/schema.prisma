@@ -1043,6 +1043,8 @@ model DocumentoLegado {
   arquivoNome     String
   hash            String    @unique
   publicado       Boolean   @default(false)
+  // Admin mandou somar no Informe de Rendimentos mesmo sem o capital fechar.
+  informeForcado  Boolean   @default(false)
   enviadoPorId    String
   criadoEm        DateTime  @default(now())
   publicadoEm     DateTime?
