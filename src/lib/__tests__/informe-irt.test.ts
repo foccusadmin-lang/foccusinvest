@@ -60,6 +60,11 @@ describe("conferência com a Foccus", () => {
     expect(c).toMatchObject({ fecha: true, capitalFoccus: 1030.5 });
   });
 
+  it("não soma sozinho se o capital do IRT aparece de novo como nova aplicação", () => {
+    const c = conferirIrt(resumo, [aplicacao(1030, "2026-08-07"), aplicacao(1030, "2026-08-10", "NOVA_APLICACAO")], []);
+    expect(c.motivo).toContain("nova aplicação");
+  });
+
   it("não fecha com capital diferente, sem capital ou com rendimento duplicado no período", () => {
     expect(conferirIrt(resumo, [aplicacao(900, "2026-08-07")], []).fecha).toBe(false);
     expect(conferirIrt(resumo, [], []).fecha).toBe(false);

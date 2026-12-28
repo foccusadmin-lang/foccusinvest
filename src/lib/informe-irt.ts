@@ -181,12 +181,23 @@ export function conferirIrt(resumo: ResumoIrt, aplicacoes: AplicacaoFoccus[], cr
   const rendimentoNoPeriodo = creditos.some(
     (c) => c.criadoEm < FIM_DO_IRT && /^(PLR |Distribuição |Incentivo de liderança)/.test(c.origem)
   );
+  // O capital do IRT já entrou como ajuste; o mesmo valor de novo como "nova aplicação" pode ser o
+  // capital lançado duas vezes, e o informe somaria os dois como aporte.
+  const aplicacaoRepetida = aplicacoes.some(
+    (a) =>
+      a.moeda === "BRL" &&
+      a.origem === "NOVA_APLICACAO" &&
+      a.criadoEm < FIM_DA_MIGRACAO[1] &&
+      Math.abs(a.valor - resumo.capitalFinal) <= 1
+  );
   const motivo = rendimentoNoPeriodo
     ? "há rendimento lançado na Foccus antes de 31/07"
     : resumo.capitalFinal <= 0
       ? "o histórico do IRT não termina com capital"
       : igual === undefined
         ? "o capital não fecha"
-        : null;
+        : aplicacaoRepetida
+          ? "há nova aplicação de valor igual ao capital do IRT"
+          : null;
   return { fecha: motivo === null, capitalIrt: resumo.capitalFinal, capitalFoccus: igual ?? totais[0], motivo };
 }
