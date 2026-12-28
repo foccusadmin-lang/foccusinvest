@@ -70,6 +70,16 @@ export default async function HistoricoPage() {
     }),
   ]);
 
+  // Históricos do sistema anterior (IRT) que o admin publicou pra este investidor.
+  const documentosIrt =
+    session.user.statusCadastro === "APROVADO"
+      ? await prisma.documentoLegado.findMany({
+          where: { userId: session.user.id, publicado: true },
+          select: { id: true, nomeReferencia: true },
+          orderBy: { periodoInicio: "asc" },
+        })
+      : [];
+
   const creditosIncentivo = creditosPlr.filter((c) => c.origem.startsWith(ORIGEM_INCENTIVO_PREFIXO));
   const creditosPlrSemIncentivo = creditosPlr.filter(
     (c) => !c.origem.startsWith(ORIGEM_INCENTIVO_PREFIXO)
@@ -93,6 +103,28 @@ export default async function HistoricoPage() {
         </p>
 
         <PainelDownloads base="/painel/historico" />
+
+        {documentosIrt.length > 0 && (
+          <section className="mt-4 rounded-2xl border border-sky-500/30 bg-sky-500/10 p-4">
+            <p className="text-sm font-semibold text-sky-200">Sistema anterior (IRT) · 28/07/2025 a 30/07/2026</p>
+            <p className="mt-1 text-xs text-sky-200/80">
+              Histórico gerado pelo sistema IRT, apenas para consulta e para sua declaração de Imposto de Renda. Ele não
+              faz parte do seu saldo atual.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {documentosIrt.map((d, i) => (
+                // <a> comum: é um arquivo pra download.
+                <a
+                  key={d.id}
+                  href={`/painel/historico/irt/${d.id}`}
+                  className="rounded-lg bg-gold px-4 py-2 text-sm font-semibold text-black hover:brightness-110"
+                >
+                  Baixar histórico IRT{documentosIrt.length > 1 ? ` ${i + 1}` : ""} (PDF)
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
 
         <p className="mb-3 mt-8 text-xs font-semibold uppercase tracking-[0.15em] text-muted">
           Aplicações

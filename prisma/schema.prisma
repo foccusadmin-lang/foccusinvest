@@ -218,6 +218,7 @@ model User {
 
   contratosServico  ContratoServico[]
   saldosAnuais      SaldoAnual[]
+  documentosLegados DocumentoLegado[]
   servicosLiberados ContratoServico[] @relation("ServicoLiberadoPor")
   cobrancasServico  CobrancaServico[]
   benchmarksCriados BenchmarkMercado[]
@@ -1023,4 +1024,28 @@ model SaldoAnual {
   geradoEm    DateTime @default(now())
 
   @@unique([userId, ano])
+}
+
+// Histórico individual gerado pelo sistema anterior (IRT, 28/07/2025 a 30/07/2026), anexado como
+// documento informativo — não altera saldo nenhum. O investidor só vê o que o admin PUBLICOU
+// depois de conferir de quem é (o arquivo do IRT não traz CPF nem e-mail, só o nome).
+model DocumentoLegado {
+  id              String    @id @default(cuid())
+  userId          String?
+  user            User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  nomeReferencia  String
+  loginIrt        String?
+  periodoInicio   DateTime?
+  periodoFim      DateTime?
+  totalRegistros  Int?
+  formato         String // "HTML" | "PDF"
+  arquivo         Bytes
+  arquivoNome     String
+  hash            String    @unique
+  publicado       Boolean   @default(false)
+  enviadoPorId    String
+  criadoEm        DateTime  @default(now())
+  publicadoEm     DateTime?
+
+  @@index([userId])
 }

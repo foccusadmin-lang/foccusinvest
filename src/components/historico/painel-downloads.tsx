@@ -95,7 +95,7 @@ export function PainelDownloads({
           )}
         </div>
         <p className="mt-2 text-xs text-muted">
-          O informe do ano em andamento sai como parcial. O definitivo, com o saldo de 31/12, fica disponível a partir de 1º de
+          O informe de 2026 não inclui o período no sistema anterior (IRT). O informe do ano em andamento sai como parcial. O definitivo, com o saldo de 31/12, fica disponível a partir de 1º de
           janeiro.
         </p>
       </form>

@@ -231,6 +231,13 @@ export async function informesParaPdf(informes: Informe[]): Promise<Uint8Array> 
     }
 
     pdf.espaco(16);
+    if (i.ano <= 2026) {
+      pdf.texto(
+        "ATENÇÃO: este informe considera somente as movimentações registradas na Foccus Invest (a partir de julho de 2026). Quem tinha conta no sistema anterior (IRT) deve considerar também o histórico daquele sistema, de 28/07/2025 a 30/07/2026.",
+        { tamanho: 9, negrito: true }
+      );
+      pdf.espaco();
+    }
     pdf.texto(
       "Documento gerado a partir dos registros da plataforma Foccus Invest. A classificação de cada valor na declaração de Imposto de Renda (tributável, isento ou outra) deve ser confirmada com um contador.",
       { tamanho: 8, cinza: true }

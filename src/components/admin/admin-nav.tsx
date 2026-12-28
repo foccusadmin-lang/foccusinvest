@@ -21,6 +21,7 @@ const LINKS = [
   { href: "/restrito/transferencia", label: "Transferência de Saldo" },
   { href: "/restrito/migracao", label: "Migração" },
   { href: "/restrito/historico", label: "Histórico" },
+  { href: "/restrito/documentos-irt", label: "Documentos IRT" },
   { href: "/restrito/entidades", label: "Entidades" },
   { href: "/restrito/doacoes", label: "Doações" },
   { href: "/restrito/lideranca", label: "Liderança" },
