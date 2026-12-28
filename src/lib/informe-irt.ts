@@ -3,8 +3,6 @@
 import type { HistoricoIrt, LinhaIrt } from "@/lib/irt";
 
 export const ANO_COMBINADO = 2026;
-/** O CNPJ do IRT ainda não foi informado; enquanto for null o informe diz isso. */
-export const CNPJ_IRT: string | null = null;
 
 export type Valores = {
   aportes: number;

@@ -5,7 +5,6 @@ import { anoBrasilia, dataBr, dinheiro, numeroBr, limitesDoAno, EscritorPdf, EMP
 import { lerHistoricoIrt, type HistoricoIrt } from "@/lib/irt";
 import {
   ANO_COMBINADO,
-  CNPJ_IRT,
   conferirIrt,
   resumirIrt,
   somarValores,
@@ -299,9 +298,13 @@ function paginasCombinadas(pdf: EscritorPdf, i: Informe, irt: ResumoIrt, emitido
   if (!i.saldoFechado) pdf.texto(`PARCIAL: ano em andamento, valores até ${emitidoEm}.`, { negrito: true });
   pdf.texto(`Emitido em ${emitidoEm}`, { cinza: true });
 
-  pdf.secao("Fontes pagadoras");
-  pdf.item("Até 30/07/2026: IRT - Invest Right Time", CNPJ_IRT ? `CNPJ ${CNPJ_IRT}` : "CNPJ não informado");
-  pdf.item(`Após a migração: ${EMPRESA.razaoSocial}`, `CNPJ ${EMPRESA.cnpj}`);
+  pdf.secao("Fonte pagadora");
+  pdf.item("Razão social", EMPRESA.razaoSocial);
+  pdf.item("CNPJ", EMPRESA.cnpj);
+  pdf.texto(
+    "IRT - Invest Right Time era o projeto de investimento que passou a ser a Foccus Invest. Ele não tinha CNPJ próprio e usava nas transações o CNPJ acima.",
+    { tamanho: 8, cinza: true }
+  );
 
   pdf.secao("Beneficiário");
   pdf.item("Nome", i.nome);
