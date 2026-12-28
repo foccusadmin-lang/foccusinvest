@@ -6,6 +6,7 @@ import { lerHistoricoIrt, type HistoricoIrt } from "@/lib/irt";
 import {
   ANO_COMBINADO,
   conferirIrt,
+  registrosNaFoccus,
   resumirIrt,
   somarValores,
   valoresZerados,
@@ -89,16 +90,15 @@ export async function situacoesIrt(): Promise<Map<string, SituacaoIrt>> {
       where: { ...filtro, status: { in: ["CONFIRMADA", "SAQUE_SOLICITADO", "RETIRADA"] } },
       select: { userId: true, valor: true, moeda: true, origem: true, criadoEm: true },
     }),
-    prisma.creditoCarteira.findMany({ where: filtro, select: { userId: true, origem: true, criadoEm: true } }),
+    prisma.creditoCarteira.findMany({ where: filtro, select: { userId: true, tipo: true, origem: true, valor: true, criadoEm: true } }),
   ]);
   return new Map(
     [...porInvestidor].map(([userId, { historicos, forcado }]) => [
       userId,
       {
         ...conferirIrt(
-          resumirIrt(historicos, ANO_COMBINADO),
-          aplicacoes.filter((a) => a.userId === userId),
-          creditos.filter((c) => c.userId === userId)
+          resumirIrt(historicos, ANO_COMBINADO, registrosNaFoccus(creditos.filter((c) => c.userId === userId))),
+          aplicacoes.filter((a) => a.userId === userId)
         ),
         forcado,
       },
@@ -242,12 +242,8 @@ export async function coletarInformes(filtro: { userId?: string; ano: number }, 
     for (const [id, { historicos, forcado }] of await historicosIrtPorInvestidor({ userId, publicado: true })) {
       const i = informes.get(id);
       if (!i) continue;
-      const resumo = resumirIrt(historicos, ano);
-      const conferencia = conferirIrt(
-        resumo,
-        aplicacoes.filter((a) => a.userId === id),
-        creditos.filter((c) => c.userId === id)
-      );
+      const resumo = resumirIrt(historicos, ano, registrosNaFoccus(creditos.filter((c) => c.userId === id)));
+      const conferencia = conferirIrt(resumo, aplicacoes.filter((a) => a.userId === id));
       if (conferencia.fecha || forcado) i.irt = resumo;
       else i.irtPendente = true;
       comMovimento.add(id);
@@ -402,6 +398,12 @@ function paginasCombinadas(pdf: EscritorPdf, i: Informe, irt: ResumoIrt, emitido
   );
 
   pdf.espaco(12);
+  if (irt.diasDaFoccus.length) {
+    pdf.texto(
+      `Registros de ${irt.diasDaFoccus.join(" e ")} existem nos dois sistemas: vale o lançamento da Foccus Invest, e o do IRT não é somado.`,
+      { tamanho: 8, cinza: true }
+    );
+  }
   if (irt.redefiniuSaldo) {
     pdf.texto(
       "No IRT houve redefinição de saldo pela administração em " + i.ano + "; ela não entra nas somas. Veja os detalhes no histórico do IRT.",

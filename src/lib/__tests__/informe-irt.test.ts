@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
-import { resumirIrt, conferirIrt } from "@/lib/informe-irt";
+import { resumirIrt, conferirIrt, registrosNaFoccus } from "@/lib/informe-irt";
 import type { HistoricoIrt } from "@/lib/irt";
 
 const l = (dataHora: string, tipo: string, valor: string, descricao = "") => ({
@@ -52,23 +52,49 @@ describe("resumo do IRT", () => {
   });
 });
 
+describe("dias registrados nos dois sistemas", () => {
+  const irt = historico([
+    l("30/07/2026", "PLR Diário", "+R$ 2,00"),
+    l("29/07/2026", "referral_bonus_first", "+R$ 5,00"),
+    l("29/07/2026", "Bônus de Indicação", "+R$ 7,00"),
+    l("29/07/2026", "PLR Diário", "+R$ 3,00"),
+    l("28/07/2026", "PLR Diário", "+R$ 1,00"),
+  ]);
+  const credito = (tipo: string, origem: string, valor: number, quando: string) => ({
+    tipo, origem, valor, criadoEm: new Date(quando),
+  });
+
+  it("vale o da Foccus: tira o PLR do dia e o bônus de mesmo valor", () => {
+    const naFoccus = registrosNaFoccus([
+      credito("RENDIMENTO", "PLR manual 0.19% (admin)", 2.5, "2026-07-29T12:00:00-03:00"),
+      credito("BONUS", "Indicação: 5% do primeiro aporte de x", 5, "2026-07-29T13:00:00-03:00"),
+      credito("RENDIMENTO", "Ajuste manual (admin)", 9, "2026-07-30T13:00:00-03:00"), // não é rendimento
+    ]);
+    const r = resumirIrt([irt], 2026, naFoccus);
+    expect(r.total).toMatchObject({ rendimentos: 3, bonus: 7 }); // ficam 28 e 30/07 e o outro bônus
+    expect(r.diasDaFoccus).toEqual(["29/07/2026"]);
+  });
+
+  it("sem registro na Foccus o IRT é somado inteiro", () => {
+    expect(resumirIrt([irt], 2026).total).toMatchObject({ rendimentos: 6, bonus: 12 });
+  });
+});
+
 describe("conferência com a Foccus", () => {
   const resumo = resumirIrt([base], 2026);
 
   it("fecha quando o capital lançado na migração é o mesmo", () => {
-    const c = conferirIrt(resumo, [aplicacao(600, "2026-08-07"), aplicacao(430.5, "2026-08-07"), aplicacao(99, "2026-10-20", "REAPLICACAO")], []);
+    const c = conferirIrt(resumo, [aplicacao(600, "2026-08-07"), aplicacao(430.5, "2026-08-07"), aplicacao(99, "2026-10-20", "REAPLICACAO")]);
     expect(c).toMatchObject({ fecha: true, capitalFoccus: 1030.5 });
   });
 
   it("não soma sozinho se o capital do IRT aparece de novo como nova aplicação", () => {
-    const c = conferirIrt(resumo, [aplicacao(1030, "2026-08-07"), aplicacao(1030, "2026-08-10", "NOVA_APLICACAO")], []);
+    const c = conferirIrt(resumo, [aplicacao(1030, "2026-08-07"), aplicacao(1030, "2026-08-10", "NOVA_APLICACAO")]);
     expect(c.motivo).toContain("nova aplicação");
   });
 
-  it("não fecha com capital diferente, sem capital ou com rendimento duplicado no período", () => {
-    expect(conferirIrt(resumo, [aplicacao(900, "2026-08-07")], []).fecha).toBe(false);
-    expect(conferirIrt(resumo, [], []).fecha).toBe(false);
-    const credito = { origem: "PLR manual 0.1% (admin)", criadoEm: em("2026-07-29") };
-    expect(conferirIrt(resumo, [aplicacao(1030, "2026-08-07")], [credito]).motivo).toContain("antes de 31/07");
+  it("não fecha com capital diferente ou sem capital", () => {
+    expect(conferirIrt(resumo, [aplicacao(900, "2026-08-07")]).fecha).toBe(false);
+    expect(conferirIrt(resumo, []).fecha).toBe(false);
   });
 });

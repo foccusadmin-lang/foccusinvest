@@ -43,7 +43,31 @@ export type ResumoIrt = {
   disponivelAnterior: number | null;
   /** Houve "Definição para X" no ano: substitui o saldo, então não dá pra somar como valor. */
   redefiniuSaldo: boolean;
+  /** Dias em que o PLR ou bônus do IRT foi deixado de fora por também estar na Foccus. */
+  diasDaFoccus: string[];
 };
+
+// Fim do período em que o IRT ainda rodava: dali em diante só existe a Foccus.
+const FIM_DO_IRT = new Date("2026-07-31T00:00:00-03:00");
+
+type CreditoFoccus = { tipo: string; origem: string; valor: number; criadoEm: Date };
+
+/** O que a Foccus já registrou enquanto o IRT ainda rodava (29 e 30/07/2026). Nesses casos vale o
+ *  lançamento da Foccus, e o do IRT não é somado. */
+export function registrosNaFoccus(creditos: CreditoFoccus[]) {
+  const diasPlr = new Set<string>();
+  const bonus = new Map<string, number>(); // "dd/mm/aaaa|centavos" -> quantidade
+  for (const c of creditos) {
+    if (c.criadoEm >= FIM_DO_IRT) continue;
+    const dia = c.criadoEm.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+    if (/^(PLR |Distribuição )/.test(c.origem)) diasPlr.add(dia);
+    else if (c.tipo === "BONUS" && c.origem.startsWith("Indicação")) {
+      const chave = `${dia}|${Math.round(c.valor * 100)}`;
+      bonus.set(chave, (bonus.get(chave) ?? 0) + 1);
+    }
+  }
+  return { diasPlr, bonus };
+}
 
 function centavos(valor: string): number {
   return Math.round(Number(valor.replace(/[^\d,]/g, "").replace(",", ".")) * 100) || 0;
@@ -105,7 +129,13 @@ function novoCapital(capital: number, l: LinhaIrt, v: number): number {
 
 /** Resume os históricos de um investidor. Do mesmo login do IRT vale só o arquivo mais completo,
  *  pra uma exportação repetida não contar duas vezes; logins diferentes se somam. */
-export function resumirIrt(historicos: HistoricoIrt[], ano: number): ResumoIrt {
+export function resumirIrt(
+  historicos: HistoricoIrt[],
+  ano: number,
+  naFoccus: ReturnType<typeof registrosNaFoccus> = registrosNaFoccus([])
+): ResumoIrt {
+  const bonusNaFoccus = new Map(naFoccus.bonus);
+  const diasDaFoccus = new Set<string>();
   const porLogin = new Map<string, HistoricoIrt>();
   for (const h of historicos) {
     const chave = h.login ?? h.nome ?? "";
@@ -137,6 +167,17 @@ export function resumirIrt(historicos: HistoricoIrt[], ano: number): ResumoIrt {
         disponivelIncerto = true;
       }
     } else if (anoDaLinha === ano && c) {
+      const dia = l.dataHora.slice(0, 10);
+      if (c === "rendimentos" && naFoccus.diasPlr.has(dia)) {
+        diasDaFoccus.add(dia);
+        continue;
+      }
+      const restantes = c === "bonus" ? (bonusNaFoccus.get(`${dia}|${v}`) ?? 0) : 0;
+      if (restantes > 0) {
+        bonusNaFoccus.set(`${dia}|${v}`, restantes - 1);
+        diasDaFoccus.add(dia);
+        continue;
+      }
       if (c === "ajustes" && /defini|set de/i.test(l.descricao)) {
         redefiniuSaldo = true;
         continue;
@@ -158,29 +199,25 @@ export function resumirIrt(historicos: HistoricoIrt[], ano: number): ResumoIrt {
     capitalAnterior: capitalAnterior / 100,
     disponivelAnterior: disponivelIncerto || disponivel < 0 ? null : disponivel / 100,
     redefiniuSaldo,
+    diasDaFoccus: [...diasDaFoccus].sort(),
   };
 }
 
 export type ConferenciaIrt = { fecha: boolean; capitalIrt: number; capitalFoccus: number; motivo: string | null };
 
 type AplicacaoFoccus = { valor: number; origem: string; moeda: string; criadoEm: Date };
-type CreditoFoccus = { origem: string; criadoEm: Date };
 
 // Até quando um lançamento manual de capital é considerado parte da migração.
 const FIM_DA_MIGRACAO = ["2026-09-01T00:00:00-03:00", "2026-10-01T00:00:00-03:00"].map((d) => new Date(d));
-const FIM_DO_IRT = new Date("2026-07-31T00:00:00-03:00");
 
 /** O informe só soma o IRT sozinho quando o capital ao fim do histórico é o mesmo que foi lançado na
  *  Foccus na migração (diferença de até R$ 1,00). Isso também denuncia arquivo ligado à pessoa errada. */
-export function conferirIrt(resumo: ResumoIrt, aplicacoes: AplicacaoFoccus[], creditos: CreditoFoccus[]): ConferenciaIrt {
+export function conferirIrt(resumo: ResumoIrt, aplicacoes: AplicacaoFoccus[]): ConferenciaIrt {
   const migradas = aplicacoes.filter((a) => a.moeda === "BRL" && (a.origem === "AJUSTE_ADMIN" || a.origem === "MIGRACAO"));
   const totais = FIM_DA_MIGRACAO.map(
     (fim) => Math.round(migradas.filter((a) => a.criadoEm < fim).reduce((s, a) => s + a.valor, 0) * 100) / 100
   );
   const igual = totais.find((t) => Math.abs(t - resumo.capitalFinal) <= 1);
-  const rendimentoNoPeriodo = creditos.some(
-    (c) => c.criadoEm < FIM_DO_IRT && /^(PLR |Distribuição |Incentivo de liderança)/.test(c.origem)
-  );
   // O capital do IRT já entrou como ajuste; o mesmo valor de novo como "nova aplicação" pode ser o
   // capital lançado duas vezes, e o informe somaria os dois como aporte.
   const aplicacaoRepetida = aplicacoes.some(
@@ -190,9 +227,8 @@ export function conferirIrt(resumo: ResumoIrt, aplicacoes: AplicacaoFoccus[], cr
       a.criadoEm < FIM_DA_MIGRACAO[1] &&
       Math.abs(a.valor - resumo.capitalFinal) <= 1
   );
-  const motivo = rendimentoNoPeriodo
-    ? "há rendimento lançado na Foccus antes de 31/07"
-    : resumo.capitalFinal <= 0
+  const motivo =
+    resumo.capitalFinal <= 0
       ? "o histórico do IRT não termina com capital"
       : igual === undefined
         ? "o capital não fecha"
