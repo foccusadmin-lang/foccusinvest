@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { dividirSaque } from "@/lib/composicao-saque";
 import { getResumoCarteira, ORIGEM_TRANSFERENCIA_SALDO } from "@/lib/carteira";
 import { limitesDoDiaBrasilia } from "@/lib/datas";
 import { formatMoeda } from "@/lib/format";
@@ -59,7 +60,7 @@ export async function calcularResumoPeriodo(inicio: Date, fim: Date): Promise<Re
     }),
     prisma.solicitacaoSaque.findMany({
       where: { status: "PAGO", pagoEm: { gte: inicio, lte: fim } },
-      select: { tipo: true, valor: true },
+      select: { tipo: true, valor: true, composicao: true },
     }),
     prisma.solicitacaoSaque.aggregate({
       where: { criadoEm: { gte: inicio, lte: fim } },
@@ -91,9 +92,10 @@ export async function calcularResumoPeriodo(inicio: Date, fim: Date): Promise<Re
 
   const saquesPagos = saquesPagosPeriodo.reduce(
     (acc, s) => {
-      if (s.tipo === "CAPITAL") acc.capital += s.valor;
-      else if (s.tipo === "RENDIMENTO") acc.rendimento += s.valor;
-      else acc.bonus += s.valor;
+      const partes = dividirSaque(s);
+      acc.capital += partes.capital;
+      acc.rendimento += partes.rendimento;
+      acc.bonus += partes.bonus;
       acc.quantidade += 1;
       return acc;
     },
@@ -190,7 +192,7 @@ export async function buscarMaiorSaqueDoPeriodo(inicio: Date, fim: Date): Promis
     prisma.user.findUnique({ where: { id: top.userId }, include: { pessoaFisica: true, pessoaJuridica: true } }),
     prisma.solicitacaoSaque.findMany({
       where: { userId: top.userId, status: "PAGO", pagoEm: { gte: inicio, lte: fim } },
-      select: { tipo: true, valor: true },
+      select: { tipo: true, valor: true, composicao: true },
     }),
     prisma.aplicacao.aggregate({
       where: { userId: top.userId, status: { in: ["CONFIRMADA", "SAQUE_SOLICITADO"] }, moeda: { not: "USDT" } },
@@ -198,8 +200,9 @@ export async function buscarMaiorSaqueDoPeriodo(inicio: Date, fim: Date): Promis
     }),
   ]);
 
-  const capital = saquesDoTop.filter((s) => s.tipo === "CAPITAL").reduce((a, s) => a + s.valor, 0);
-  const rendimento = saquesDoTop.filter((s) => s.tipo !== "CAPITAL").reduce((a, s) => a + s.valor, 0);
+  const partes = saquesDoTop.map(dividirSaque);
+  const capital = partes.reduce((a, p) => a + p.capital, 0);
+  const rendimento = partes.reduce((a, p) => a + p.rendimento + p.bonus, 0);
 
   return {
     nome: usuario?.pessoaFisica?.nomeCompleto ?? usuario?.pessoaJuridica?.razaoSocial ?? usuario?.name ?? usuario?.email ?? "desconhecido",

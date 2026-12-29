@@ -53,7 +53,7 @@ const STATUS: Record<string, string> = {
   CANCELADO: "Cancelado",
 };
 
-const TIPO_SAQUE: Record<string, string> = { CAPITAL: "Saque de capital", RENDIMENTO: "Saque de rendimento", BONUS: "Saque de bônus" };
+const TIPO_SAQUE: Record<string, string> = { CAPITAL: "Saque de capital", RENDIMENTO: "Saque de rendimento", BONUS: "Saque de bônus", TOTAL: "Saque total da conta" };
 
 /** Lotes e créditos são divididos em pedaços quando usados em parte — junta os pedaços que vieram do
  *  mesmo lançamento original pra o arquivo mostrar o valor como foi lançado. */

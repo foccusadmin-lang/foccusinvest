@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { lerComposicao } from "@/lib/composicao-saque";
 
 export type Saldos = { capital: number; capitalUsdt: number; rendimento: number; bonus: number; aReceber: number };
 
@@ -11,7 +12,7 @@ const centavos = (v: number) => Math.round(v * 100) / 100;
  *  receber" são saques já aprovados e não pagos, mais saques de rendimento ainda em análise. */
 export async function calcularSaldos(userId?: string): Promise<Map<string, Saldos>> {
   const doUsuario = userId ? { userId } : {};
-  const [capital, creditos, saques] = await Promise.all([
+  const [capital, creditos, saques, totaisEmAnalise] = await Promise.all([
     prisma.aplicacao.groupBy({
       by: ["userId", "moeda"],
       where: { ...doUsuario, status: { in: ["CONFIRMADA", "SAQUE_SOLICITADO"] } },
@@ -26,9 +27,13 @@ export async function calcularSaldos(userId?: string): Promise<Map<string, Saldo
       by: ["userId"],
       where: {
         ...doUsuario,
-        OR: [{ status: "AGUARDANDO_PAGAMENTO" }, { status: "SOLICITADO", tipo: { not: "CAPITAL" } }],
+        OR: [{ status: "AGUARDANDO_PAGAMENTO" }, { status: "SOLICITADO", tipo: { notIn: ["CAPITAL", "TOTAL"] } }],
       },
       _sum: { valor: true },
+    }),
+    prisma.solicitacaoSaque.findMany({
+      where: { ...doUsuario, status: "SOLICITADO", tipo: "TOTAL" },
+      select: { userId: true, valor: true, composicao: true },
     }),
   ]);
 
@@ -49,6 +54,10 @@ export async function calcularSaldos(userId?: string): Promise<Map<string, Saldo
     else s.rendimento = centavos(c._sum.valor ?? 0);
   }
   for (const c of saques) de(c.userId).aReceber = centavos(c._sum.valor ?? 0);
+  for (const t of totaisEmAnalise) {
+    const composicao = lerComposicao(t.composicao);
+    if (composicao) de(t.userId).aReceber = centavos(de(t.userId).aReceber + t.valor - composicao.capital);
+  }
   return mapa;
 }
 

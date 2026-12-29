@@ -15,6 +15,7 @@ import {
   type Valores,
 } from "@/lib/informe-irt";
 import { ORIGEM_TRANSFERENCIA_SALDO } from "@/lib/carteira";
+import { dividirSaque } from "@/lib/composicao-saque";
 
 export const PRIMEIRO_ANO_INFORME = 2026;
 
@@ -126,7 +127,7 @@ export async function coletarInformes(filtro: { userId?: string; ano: number }, 
     }),
     prisma.solicitacaoSaque.findMany({
       where: { ...doUsuario, status: "PAGO", criadoEm: { lt: fim } },
-      select: { userId: true, valor: true, tipo: true, taxaAntecipacao: true, criadoEm: true, processadoEm: true, pagoEm: true },
+      select: { userId: true, valor: true, tipo: true, composicao: true, taxaAntecipacao: true, criadoEm: true, processadoEm: true, pagoEm: true },
     }),
     prisma.saldoAnual.findMany({ where: { ...doUsuario, ano } }),
     prisma.saldoAnual.count({ where: { ano } }),
@@ -230,9 +231,10 @@ export async function coletarInformes(filtro: { userId?: string; ano: number }, 
     const i = informes.get(s.userId);
     if (!i || quando < inicio || quando >= fim) continue;
     comMovimento.add(s.userId);
-    if (s.tipo === "CAPITAL") i.saquesCapital += s.valor;
-    else if (s.tipo === "BONUS") i.saquesBonus += s.valor;
-    else i.saquesRendimento += s.valor;
+    const partes = dividirSaque(s);
+    i.saquesCapital += partes.capital;
+    i.saquesRendimento += partes.rendimento;
+    i.saquesBonus += partes.bonus;
     i.taxas += s.taxaAntecipacao ?? 0;
     somarNoMes(i, quando, "saques", s.valor);
   }

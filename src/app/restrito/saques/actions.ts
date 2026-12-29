@@ -29,17 +29,15 @@ export async function aprovarSaque(saqueId: string) {
       data: { status: "AGUARDANDO_PAGAMENTO", processadoPorId: admin.id },
     });
 
-    if (saque.tipo === "CAPITAL") {
-      await tx.aplicacao.updateMany({
-        where: { solicitacaoSaqueId: saqueId },
-        data: { status: "RETIRADA" },
-      });
-    } else {
-      await tx.creditoCarteira.updateMany({
-        where: { solicitacaoSaqueId: saqueId },
-        data: { utilizadoEm: new Date() },
-      });
-    }
+    // Atualiza os dois: o saque TOTAL reserva lotes de capital e créditos na mesma solicitação.
+    await tx.aplicacao.updateMany({
+      where: { solicitacaoSaqueId: saque.id },
+      data: { status: "RETIRADA" },
+    });
+    await tx.creditoCarteira.updateMany({
+      where: { solicitacaoSaqueId: saque.id },
+      data: { utilizadoEm: new Date() },
+    });
   });
 
   await registrarAuditoria(admin.id, "aprovar_saque", saqueId);
@@ -69,17 +67,14 @@ export async function recusarSaque(saqueId: string, justificativa: string) {
       },
     });
 
-    if (saque.tipo === "CAPITAL") {
-      await tx.aplicacao.updateMany({
-        where: { solicitacaoSaqueId: saqueId },
-        data: { status: "CONFIRMADA", solicitacaoSaqueId: null },
-      });
-    } else {
-      await tx.creditoCarteira.updateMany({
-        where: { solicitacaoSaqueId: saqueId },
-        data: { solicitacaoSaqueId: null, utilizadoEm: null },
-      });
-    }
+    await tx.aplicacao.updateMany({
+      where: { solicitacaoSaqueId: saque.id },
+      data: { status: "CONFIRMADA", solicitacaoSaqueId: null },
+    });
+    await tx.creditoCarteira.updateMany({
+      where: { solicitacaoSaqueId: saque.id },
+      data: { solicitacaoSaqueId: null, utilizadoEm: null },
+    });
   });
 
   await registrarAuditoria(admin.id, "recusar_saque", `${saqueId}: ${justificativa}`);

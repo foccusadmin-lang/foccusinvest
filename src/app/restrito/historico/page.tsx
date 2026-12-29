@@ -110,7 +110,7 @@ export default async function RestritoHistoricoPage({
     ...saques.map((s) => ({
       id: `sq-${s.id}`,
       data: s.criadoEm,
-      tipo: `Saque · ${s.tipo === "CAPITAL" ? "Capital" : "Rendimento"}`,
+      tipo: `Saque · ${s.tipo === "TOTAL" ? "Total da conta" : s.tipo === "CAPITAL" ? "Capital" : "Rendimento"}`,
       usuario: nomeExibicao(s.user),
       valor: -s.valor,
       detalhe: `Status: ${s.status}`,

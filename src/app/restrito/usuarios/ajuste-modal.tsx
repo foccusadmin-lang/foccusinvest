@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { formatMoeda } from "@/lib/format";
 import { calcularSaqueCarencia } from "@/lib/taxa-saque-carencia";
 import { MoneyInput } from "@/components/ui/money-input";
-import { ajustarSaldoUsuario } from "./ajuste-actions";
+import { ajustarSaldoUsuario, previaSaqueTotal } from "./ajuste-actions";
+import { ResumoSaqueTotal } from "./resumo-saque-total";
+import type { SaldoParaSaqueTotal } from "@/lib/saque-total";
 import { LABEL_TIPO_CHAVE_PIX, type TipoChavePixForm } from "@/lib/pix-chave";
 
 type Usuario = {
@@ -54,6 +56,10 @@ function AjusteSaldoModal({ usuario, onClose }: { usuario: Usuario; onClose: () 
   const [valores, setValores] = useState<Record<string, string>>({});
   const [chavePix, setChavePix] = useState("");
   const [chavePixTipo, setChavePixTipo] = useState<TipoChavePixForm | "">("");
+  const [querTotal, setQuerTotal] = useState(false);
+  const [previa, setPrevia] = useState<SaldoParaSaqueTotal | { error: string } | null>(null);
+  const saqueTotal = operacao === "SAQUE" && querTotal;
+  const totalPrevisto = previa && !("error" in previa) ? previa.total : 0;
   const router = useRouter();
   const processado = useRef(false);
 
@@ -77,6 +83,17 @@ function AjusteSaldoModal({ usuario, onClose }: { usuario: Usuario; onClose: () 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
+
+  async function marcarSaqueTotal(marcado: boolean) {
+    setQuerTotal(marcado);
+    setPrevia(null);
+    if (!marcado) return;
+    try {
+      setPrevia(await previaSaqueTotal(usuario.id));
+    } catch {
+      setPrevia({ error: "Não foi possível calcular o total agora. Desmarque e marque de novo." });
+    }
+  }
 
   function toggleTipo(valor: string) {
     setTipos((atual) =>
@@ -162,7 +179,15 @@ function AjusteSaldoModal({ usuario, onClose }: { usuario: Usuario; onClose: () 
                   e.preventDefault();
                 }
               }
-              if (operacao === "SAQUE") {
+              if (saqueTotal) {
+                if (
+                  !confirm(
+                    `Confirma o saque TOTAL de ${formatMoeda(totalPrevisto)} de ${usuario.nome} pra chave Pix "${chavePix}"? Junta todo o saldo livre numa solicitação só, sem a taxa de 15%.`
+                  )
+                ) {
+                  e.preventDefault();
+                }
+              } else if (operacao === "SAQUE") {
                 const labels = tipos
                   .map((t) => TIPOS.find((item) => item.valor === t)?.label ?? t)
                   .join(", ");
@@ -259,6 +284,30 @@ function AjusteSaldoModal({ usuario, onClose }: { usuario: Usuario; onClose: () 
               )}
             </div>
 
+            {operacao === "SAQUE" && (
+              <div
+                className={`rounded-lg border px-3 py-2 ${saqueTotal ? "border-amber-400/60 bg-amber-500/10" : "border-border bg-surface-2"}`}
+              >
+                <label className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={querTotal}
+                    onChange={(e) => marcarSaqueTotal(e.target.checked)}
+                    className="accent-gold"
+                  />
+                  Saque total da conta (uma única solicitação)
+                </label>
+                {saqueTotal && (
+                  <>
+                    <input type="hidden" name="saqueTotal" value="1" />
+                    <input type="hidden" name="totalConfirmado" value={totalPrevisto} />
+                    <ResumoSaqueTotal previa={previa} />
+                  </>
+                )}
+              </div>
+            )}
+
+            {!saqueTotal && (
             <div>
               <span className="mb-1 block text-sm font-medium text-foreground/90">
                 {operacao === "APAGAR"
@@ -348,6 +397,7 @@ function AjusteSaldoModal({ usuario, onClose }: { usuario: Usuario; onClose: () 
                 </span>
               )}
             </div>
+            )}
 
             {operacao === "SAQUE" && (
               <>
@@ -401,7 +451,7 @@ function AjusteSaldoModal({ usuario, onClose }: { usuario: Usuario; onClose: () 
                 type="submit"
                 disabled={
                   pending ||
-                  tipos.length === 0 ||
+                  (saqueTotal ? totalPrevisto <= 0 : tipos.length === 0) ||
                   (operacao === "SAQUE" && (!chavePix.trim() || !chavePixTipo))
                 }
                 className={`flex-1 rounded-xl py-3 text-sm font-semibold disabled:opacity-50 ${
@@ -421,7 +471,9 @@ function AjusteSaldoModal({ usuario, onClose }: { usuario: Usuario; onClose: () 
                     : operacao === "DEFINIR"
                       ? "Definir valores"
                       : operacao === "SAQUE"
-                        ? "Realizar saque"
+                        ? saqueTotal
+                          ? "Sacar tudo"
+                          : "Realizar saque"
                         : operacao === "REAPLICAR"
                           ? "Reaplicar PLR"
                           : "Apagar valores"}

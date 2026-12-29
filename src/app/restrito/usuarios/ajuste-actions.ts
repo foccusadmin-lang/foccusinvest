@@ -21,6 +21,8 @@ import { transacaoComRetentativa } from "@/lib/transacao";
 import { arredondarParaCentavos } from "@/lib/valor-centavos";
 import { prepararDadosSaquePix, obterSnapshotInvestidor } from "@/lib/saque-pix";
 import { calcularSaqueCarencia, creditarTaxaSaqueCarencia } from "@/lib/taxa-saque-carencia";
+import { realizarSaqueTotal, saldoParaSaqueTotal, type SaldoParaSaqueTotal } from "@/lib/saque-total";
+import { partesDaComposicao } from "@/lib/composicao-saque";
 
 export type AjusteSaldoState = { error?: string; sucesso?: string } | undefined;
 
@@ -275,6 +277,13 @@ async function realizarSaqueAssistido(
   return null;
 }
 
+/** Quanto o saque total juntaria agora, pra o admin conferir antes de confirmar. */
+export async function previaSaqueTotal(userId: string): Promise<SaldoParaSaqueTotal | { error: string }> {
+  const session = await auth();
+  if (session?.user?.perfil !== "ADMIN") return { error: "Acesso negado." };
+  return saldoParaSaqueTotal(userId);
+}
+
 export async function ajustarSaldoUsuario(
   _prevState: AjusteSaldoState,
   formData: FormData
@@ -290,7 +299,8 @@ export async function ajustarSaldoUsuario(
   if (operacao !== "ADICIONAR" && operacao !== "DEFINIR" && operacao !== "APAGAR" && operacao !== "SAQUE" && operacao !== "REAPLICAR") {
     return { error: "Operação inválida." };
   }
-  if (tipos.length === 0) {
+  const saqueTotal = operacao === "SAQUE" && formData.get("saqueTotal") === "1";
+  if (!saqueTotal && tipos.length === 0) {
     return { error: "Selecione ao menos um tipo de saldo para ajustar." };
   }
 
@@ -347,6 +357,32 @@ export async function ajustarSaldoUsuario(
     const chavePixTipo = String(formData.get("chavePixTipo") ?? "").trim();
     if (!chavePix) return { error: "Informe a chave Pix pra onde o valor vai ser enviado." };
     if (!chavePixTipo) return { error: "Selecione o tipo da chave Pix." };
+
+    if (saqueTotal) {
+      const resultado = await realizarSaqueTotal({
+        userId,
+        totalConfirmado: Number(formData.get("totalConfirmado")),
+        chavePixTexto: chavePix,
+        chavePixTipo,
+      });
+      if ("erro" in resultado) return { error: resultado.erro };
+      const partes = partesDaComposicao(resultado.composicao)
+        .map((p) => `${p.rotulo} ${formatMoeda(p.valor)}`)
+        .join(", ");
+      await prisma.logAuditoria.create({
+        data: {
+          userId: session.user.id,
+          acao: "saque_total_admin",
+          detalhes: `${usuario.email} | Pix ${chavePix} | total ${formatMoeda(resultado.total)} (${partes})`,
+        },
+      });
+      for (const caminho of ["/restrito/usuarios", "/restrito/painel", "/restrito/saques", "/restrito/historico", "/restrito/fundo-caixa", "/painel", "/painel/historico"]) {
+        revalidatePath(caminho);
+      }
+      return {
+        sucesso: `Saque total de ${formatMoeda(resultado.total)} solicitado pra ${usuario.name ?? usuario.email}, numa única solicitação.`,
+      };
+    }
 
     const valoresSaque = new Map<string, number>();
     for (const tipo of tipos) {

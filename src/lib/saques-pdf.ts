@@ -2,7 +2,7 @@ import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { formatMoeda, formatData } from "@/lib/format";
 import { LABEL_TIPO_CHAVE_PIX, type TipoChavePixForm } from "@/lib/pix-chave";
 
-const LABEL_TIPO: Record<string, string> = { CAPITAL: "Capital", RENDIMENTO: "Rendimento", BONUS: "Bônus" };
+const LABEL_TIPO: Record<string, string> = { CAPITAL: "Capital", RENDIMENTO: "Rendimento", BONUS: "Bônus", TOTAL: "Total da conta" };
 const LABEL_STATUS: Record<string, string> = {
   SOLICITADO: "Solicitado",
   AGUARDANDO_PAGAMENTO: "Aguardando pagamento",

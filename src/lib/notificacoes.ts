@@ -106,10 +106,10 @@ export async function notificarSaqueCapitalSolicitado(userId: string, valor: num
 
 export async function notificarSaquePago(
   userId: string,
-  tipo: "CAPITAL" | "RENDIMENTO" | "BONUS",
+  tipo: "CAPITAL" | "RENDIMENTO" | "BONUS" | "TOTAL",
   valor: number
 ): Promise<void> {
-  const rotulo = tipo === "CAPITAL" ? "de capital" : "de rendimentos";
+  const rotulo = tipo === "TOTAL" ? "total da conta" : tipo === "CAPITAL" ? "de capital" : "de rendimentos";
   await notificarOperacao(
     userId,
     "Saque realizado com sucesso — Foccus Invest",

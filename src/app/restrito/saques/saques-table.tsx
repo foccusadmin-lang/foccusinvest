@@ -7,6 +7,7 @@ import { SaqueActions } from "./saque-actions";
 import { AmpliarQrCodeButton, FilaQrCodeModal, type DadosQrCodeModal } from "./qrcode-modal";
 import { LABEL_TIPO_CHAVE_PIX, type TipoChavePixForm } from "@/lib/pix-chave";
 import { calcularTotaisSaque } from "@/lib/saques-totais";
+import { lerComposicao, partesDaComposicao } from "@/lib/composicao-saque";
 
 const statusStyle: Record<string, string> = {
   SOLICITADO: "bg-sky-500/15 text-sky-300",
@@ -28,6 +29,7 @@ const tipoLabel: Record<string, string> = {
   CAPITAL: "Capital",
   RENDIMENTO: "Rendimento",
   BONUS: "Bônus",
+  TOTAL: "Total da conta",
 };
 
 export type SaqueLinha = {
@@ -39,6 +41,7 @@ export type SaqueLinha = {
   emergencial: boolean;
   valorBruto: number | null;
   taxaAntecipacao: number | null;
+  composicao?: unknown;
   status: StatusSaque;
   justificativaRecusa: string | null;
   criadoEm: Date;
@@ -188,6 +191,7 @@ export function SaquesTable({
             <option value="CAPITAL">Capital</option>
             <option value="RENDIMENTO">Rendimento</option>
             <option value="BONUS">Bônus</option>
+            <option value="TOTAL">Total da conta</option>
           </select>
         </label>
         <label className="text-xs">
@@ -362,6 +366,12 @@ function Tabela({
                   </td>
                   <td className="px-4 py-3 font-semibold text-foreground">
                     {formatMoeda(s.valor, s.moeda as "BRL")}
+                    {lerComposicao(s.composicao) &&
+                      partesDaComposicao(lerComposicao(s.composicao)!).map((p) => (
+                        <p key={p.rotulo} className="text-[11px] font-normal text-muted">
+                          {p.rotulo}: {formatMoeda(p.valor)}
+                        </p>
+                      ))}
                     {s.valorBruto != null && s.taxaAntecipacao != null && (
                       <p className="mt-0.5 text-[11px] font-normal text-amber-300">
                         Bruto {formatMoeda(s.valorBruto)} · Taxa Antecipação -{formatMoeda(s.taxaAntecipacao)}

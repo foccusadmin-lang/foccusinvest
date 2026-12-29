@@ -26,6 +26,7 @@ const TIPO_SAQUE_LABEL: Record<string, string> = {
   CAPITAL: "Capital",
   RENDIMENTO: "Rendimento",
   BONUS: "Bônus",
+  TOTAL: "Total da conta",
 };
 
 export function SaquesHistorico({ itens }: { itens: Saque[] }) {

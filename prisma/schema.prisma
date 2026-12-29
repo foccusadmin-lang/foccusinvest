@@ -120,6 +120,8 @@ enum TipoSaque {
   CAPITAL
   RENDIMENTO
   BONUS
+  // Saque total da conta, só pelo admin: tudo numa solicitação (ver composicao).
+  TOTAL
 }
 
 enum StatusSaque {
@@ -471,6 +473,8 @@ model SolicitacaoSaque {
   user                User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   tipo                TipoSaque
   valor               Float
+  // Só no saque TOTAL: quanto do valor é capital, plr, incentivo e bonus.
+  composicao          Json?
   moeda               String      @default("BRL")
   status              StatusSaque @default(SOLICITADO)
   justificativaRecusa String?
