@@ -3,14 +3,16 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Prisma e sessão simulados: nada é lido nem gravado no banco.
 const db = vi.hoisted(() => ({
   user: { findMany: vi.fn() },
-  documentoLegado: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
+  documentoLegado: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
+  cadastroIrt: { findUnique: vi.fn(), deleteMany: vi.fn(), createMany: vi.fn() },
+  $transaction: vi.fn(),
 }));
 const auth = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/auth", () => ({ auth }));
 
 import { lerHistoricoIrt } from "@/lib/irt";
-import { receberDocumentoIrt, entregarDocumentoIrt } from "@/lib/documentos-irt";
+import { receberDocumentoIrt, receberCadastroIrt, entregarDocumentoIrt } from "@/lib/documentos-irt";
 import { GET } from "@/app/painel/historico/irt/[id]/route";
 
 const linha = (data: string, valor: string) =>
@@ -19,12 +21,34 @@ const html = (linhas: string[], declarado = linhas.length) =>
   `<html><body><h1>IRT - Invest Right Time</h1><p><strong>Data de Geração:</strong> 31/07/2026, 19:00:00</p><p><strong>Total de Registros:</strong> ${declarado}</p><table><thead><tr><th>Data/Hora</th></tr></thead><tbody>${linhas.join("")}</tbody></table></body></html>`;
 const exemplo = html([linha("30/07/2026", "+R$ 5,57"), linha("28/07/2025", "+R$ 1,00")]);
 
-const usuario = (id: string, nome: string) => ({ id, name: null, pessoaFisica: { nomeCompleto: nome }, pessoaJuridica: null });
+const usuario = (id: string, nome: string) => ({
+  id, name: null, email: `${id}@exemplo.com`, pessoaFisica: { nomeCompleto: nome, cpf: null, telefone: null }, pessoaJuridica: null,
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
   db.user.findMany.mockResolvedValue([usuario("u1", "María & Silva"), usuario("u2", "Outra Pessoa")]);
   db.documentoLegado.findUnique.mockResolvedValue(null);
+  db.cadastroIrt.findUnique.mockResolvedValue(null);
+});
+
+describe("cadastro do IRT", () => {
+  const csv = "\uFEFFlogin;nome;email;telefone;cpf_cnpj\nabcmaria;Maria;U2@Exemplo.com;;123.456.789-01\n";
+
+  it("carrega e liga só os documentos sem investidor, pelo e-mail", async () => {
+    db.documentoLegado.findMany.mockResolvedValue([{ id: "d1", nomeReferencia: "Apelido", loginIrt: "ABCMARIA" }]);
+    expect((await receberCadastroIrt(Buffer.from(csv))).ok).toBe(true);
+    expect(db.cadastroIrt.createMany.mock.calls[0][0].data[0]).toMatchObject({
+      login: "ABCMARIA", emails: ["u2@exemplo.com"], documentos: ["12345678901"],
+    });
+    expect(db.documentoLegado.findMany.mock.calls[0][0].where).toEqual({ userId: null });
+    expect(db.documentoLegado.update).toHaveBeenCalledWith({ where: { id: "d1" }, data: { userId: "u2" } });
+  });
+
+  it("recusa outro arquivo sem gravar nada", async () => {
+    expect((await receberCadastroIrt(Buffer.from("Nome;Capital\nx;1"))).ok).toBe(false);
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
 });
 
 describe("leitura do histórico do IRT", () => {

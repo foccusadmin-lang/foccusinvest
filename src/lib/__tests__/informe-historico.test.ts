@@ -174,7 +174,7 @@ describe("Informe combinado com o IRT", () => {
   const migrado = (valor: number) =>
     db.aplicacao.findMany.mockResolvedValue([aplicacao(valor, "AJUSTE_ADMIN", "2026-08-07")]);
 
-  it("soma o documento publicado quando o capital fecha, e gera o PDF", async () => {
+  it("registra o documento publicado sem somar capital, e gera o PDF", async () => {
     migrado(500);
     db.documentoLegado.findMany.mockResolvedValue([documento()]);
     const informes = await coletarInformes({ userId: "u1", ano: 2026 }, agora);
@@ -185,8 +185,15 @@ describe("Informe combinado com o IRT", () => {
     expect(informesParaCsv(informes)[1]).toContain("somado");
   });
 
-  it("sem fechar o capital só soma se o admin mandar", async () => {
+  it("capital diferente não impede o registro", async () => {
     migrado(10);
+    db.documentoLegado.findMany.mockResolvedValue([documento()]);
+    const [i] = await coletarInformes({ userId: "u1", ano: 2026 }, agora);
+    expect([i.irt?.total.aportes, i.irtPendente]).toEqual([500, false]);
+  });
+
+  it("com o mesmo capital como nova aplicação só entra se o admin mandar", async () => {
+    db.aplicacao.findMany.mockResolvedValue([aplicacao(500, "NOVA_APLICACAO", "2026-08-07")]);
     db.documentoLegado.findMany.mockResolvedValue([documento()]);
     const [i] = await coletarInformes({ userId: "u1", ano: 2026 }, agora);
     expect([i.irt, i.irtPendente]).toEqual([null, true]);

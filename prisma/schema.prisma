@@ -1051,3 +1051,14 @@ model DocumentoLegado {
 
   @@index([userId])
 }
+
+// Identificação de cada conta do IRT (o código de lá não é o mesmo da Foccus): serve só pra conferir,
+// por CPF/CNPJ, e-mail, telefone e nome, de quem é cada histórico. Não altera saldo.
+model CadastroIrt {
+  login        String   @id // código do IRT, o mesmo que aparece no histórico
+  nomes        String[]
+  emails       String[]
+  telefones    String[]
+  documentos   String[] // CPF/CNPJ, só dígitos
+  atualizadoEm DateTime @default(now())
+}

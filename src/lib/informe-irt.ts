@@ -203,37 +203,52 @@ export function resumirIrt(
   };
 }
 
-export type ConferenciaIrt = { fecha: boolean; capitalIrt: number; capitalFoccus: number; motivo: string | null };
+export type ConferenciaIrt = {
+  /** Entra no informe sem o admin precisar mandar. */
+  soma: boolean;
+  capitalIrt: number;
+  capitalFoccus: number;
+  /** Por que não entra. */
+  motivo: string | null;
+  /** Diferença que vale olhar, mas não impede o registro. */
+  aviso: string | null;
+};
 
-type AplicacaoFoccus = { valor: number; origem: string; moeda: string; criadoEm: Date };
+type AplicacaoFoccus = { valor: number; origem: string; moeda: string; status: string; criadoEm: Date };
 
 // Até quando um lançamento manual de capital é considerado parte da migração.
 const FIM_DA_MIGRACAO = ["2026-09-01T00:00:00-03:00", "2026-10-01T00:00:00-03:00"].map((d) => new Date(d));
 
-/** O informe só soma o IRT sozinho quando o capital ao fim do histórico é o mesmo que foi lançado na
- *  Foccus na migração (diferença de até R$ 1,00). Isso também denuncia arquivo ligado à pessoa errada. */
+/** O IRT é registro de histórico: nunca soma capital. O capital dele já está na Foccus como ajuste
+ *  administrativo, então a diferença entre os dois só é avisada. O que segura o informe é o risco de
+ *  o mesmo capital aparecer duas vezes como aporte. */
 export function conferirIrt(resumo: ResumoIrt, aplicacoes: AplicacaoFoccus[]): ConferenciaIrt {
   const migradas = aplicacoes.filter((a) => a.moeda === "BRL" && (a.origem === "AJUSTE_ADMIN" || a.origem === "MIGRACAO"));
-  const totais = FIM_DA_MIGRACAO.map(
-    (fim) => Math.round(migradas.filter((a) => a.criadoEm < fim).reduce((s, a) => s + a.valor, 0) * 100) / 100
+  // Um ajuste desfeito e relançado fica como RETIRADA: sem tirá-lo, o capital pareceria dobrado.
+  // Mas RETIRADA também pode ser saque de verdade, então as duas contas são tentadas.
+  const totais = [migradas.filter((a) => a.status !== "RETIRADA"), migradas].flatMap((lista) =>
+    FIM_DA_MIGRACAO.map(
+      (fim) => Math.round(lista.filter((a) => a.criadoEm < fim).reduce((s, a) => s + a.valor, 0) * 100) / 100
+    )
   );
   const igual = totais.find((t) => Math.abs(t - resumo.capitalFinal) <= 1);
   // O capital do IRT já entrou como ajuste; o mesmo valor de novo como "nova aplicação" pode ser o
   // capital lançado duas vezes, e o informe somaria os dois como aporte.
-  const aplicacaoRepetida = aplicacoes.some(
-    (a) =>
-      a.moeda === "BRL" &&
-      a.origem === "NOVA_APLICACAO" &&
-      a.criadoEm < FIM_DA_MIGRACAO[1] &&
-      Math.abs(a.valor - resumo.capitalFinal) <= 1
-  );
-  const motivo =
-    resumo.capitalFinal <= 0
-      ? "o histórico do IRT não termina com capital"
-      : igual === undefined
-        ? "o capital não fecha"
-        : aplicacaoRepetida
-          ? "há nova aplicação de valor igual ao capital do IRT"
-          : null;
-  return { fecha: motivo === null, capitalIrt: resumo.capitalFinal, capitalFoccus: igual ?? totais[0], motivo };
+  const aplicacaoRepetida =
+    resumo.capitalFinal > 0 &&
+    aplicacoes.some(
+      (a) =>
+        a.moeda === "BRL" &&
+        a.origem === "NOVA_APLICACAO" &&
+        a.criadoEm < FIM_DA_MIGRACAO[1] &&
+        Math.abs(a.valor - resumo.capitalFinal) <= 1
+    );
+  const motivo = aplicacaoRepetida ? "há nova aplicação de valor igual ao capital do IRT" : null;
+  return {
+    soma: motivo === null,
+    capitalIrt: resumo.capitalFinal,
+    capitalFoccus: igual ?? totais[0],
+    motivo,
+    aviso: igual === undefined ? "o capital lançado na Foccus é diferente" : null,
+  };
 }

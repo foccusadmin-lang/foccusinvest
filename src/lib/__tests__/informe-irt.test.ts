@@ -23,7 +23,9 @@ const base = historico([
 ]);
 
 const em = (d: string) => new Date(`${d}T12:00:00-03:00`);
-const aplicacao = (valor: number, data: string, origem = "AJUSTE_ADMIN") => ({ valor, origem, moeda: "BRL", criadoEm: em(data) });
+const aplicacao = (valor: number, data: string, origem = "AJUSTE_ADMIN", status = "CONFIRMADA") => ({
+  valor, origem, status, moeda: "BRL", criadoEm: em(data),
+});
 
 describe("resumo do IRT", () => {
   it("não soma a liberação de novo nem a aplicação rejeitada", () => {
@@ -83,18 +85,31 @@ describe("dias registrados nos dois sistemas", () => {
 describe("conferência com a Foccus", () => {
   const resumo = resumirIrt([base], 2026);
 
-  it("fecha quando o capital lançado na migração é o mesmo", () => {
+  it("reconhece o capital lançado na migração", () => {
     const c = conferirIrt(resumo, [aplicacao(600, "2026-08-07"), aplicacao(430.5, "2026-08-07"), aplicacao(99, "2026-10-20", "REAPLICACAO")]);
-    expect(c).toMatchObject({ fecha: true, capitalFoccus: 1030.5 });
+    expect(c).toMatchObject({ soma: true, capitalFoccus: 1030.5, aviso: null });
   });
 
-  it("não soma sozinho se o capital do IRT aparece de novo como nova aplicação", () => {
+  it("ajuste desfeito e relançado não parece capital em dobro", () => {
+    const c = conferirIrt(resumo, [
+      aplicacao(1030, "2026-07-30", "AJUSTE_ADMIN", "RETIRADA"),
+      aplicacao(100, "2026-08-07"),
+      aplicacao(930, "2026-08-07"),
+    ]);
+    expect(c).toMatchObject({ capitalFoccus: 1030, aviso: null });
+  });
+
+  it("não entra sozinho se o capital do IRT aparece de novo como nova aplicação", () => {
     const c = conferirIrt(resumo, [aplicacao(1030, "2026-08-07"), aplicacao(1030, "2026-08-10", "NOVA_APLICACAO")]);
+    expect(c.soma).toBe(false);
     expect(c.motivo).toContain("nova aplicação");
   });
 
-  it("não fecha com capital diferente ou sem capital", () => {
-    expect(conferirIrt(resumo, [aplicacao(900, "2026-08-07")]).fecha).toBe(false);
-    expect(conferirIrt(resumo, []).fecha).toBe(false);
+  it("capital diferente só gera aviso: o histórico entra do mesmo jeito", () => {
+    for (const aplicacoes of [[aplicacao(900, "2026-08-07")], []]) {
+      const c = conferirIrt(resumo, aplicacoes);
+      expect(c.soma).toBe(true);
+      expect(c.aviso).toContain("diferente");
+    }
   });
 });

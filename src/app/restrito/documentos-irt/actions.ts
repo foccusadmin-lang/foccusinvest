@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { receberDocumentoIrt, type ResultadoEnvio } from "@/lib/documentos-irt";
+import { receberCadastroIrt, receberDocumentoIrt, type ResultadoEnvio } from "@/lib/documentos-irt";
 
 async function exigirAdmin(): Promise<string> {
   const session = await auth();
@@ -29,6 +29,18 @@ export async function enviarDocumentoIrt(formData: FormData): Promise<ResultadoE
   const resultado = await receberDocumentoIrt(arquivo.name, Buffer.from(await arquivo.arrayBuffer()), adminId);
   if (resultado.ok) {
     await auditar(adminId, "enviar_documento_irt", arquivo.name);
+    atualizarTelas();
+  }
+  return resultado;
+}
+
+export async function enviarCadastroIrt(formData: FormData): Promise<ResultadoEnvio> {
+  const adminId = await exigirAdmin();
+  const arquivo = formData.get("arquivo");
+  if (!(arquivo instanceof File)) return { ok: false, mensagem: "Arquivo não recebido." };
+  const resultado = await receberCadastroIrt(Buffer.from(await arquivo.arrayBuffer()));
+  if (resultado.ok) {
+    await auditar(adminId, "enviar_cadastro_irt", resultado.mensagem);
     atualizarTelas();
   }
   return resultado;

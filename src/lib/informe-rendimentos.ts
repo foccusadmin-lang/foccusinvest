@@ -88,7 +88,7 @@ export async function situacoesIrt(): Promise<Map<string, SituacaoIrt>> {
   const [aplicacoes, creditos] = await Promise.all([
     prisma.aplicacao.findMany({
       where: { ...filtro, status: { in: ["CONFIRMADA", "SAQUE_SOLICITADO", "RETIRADA"] } },
-      select: { userId: true, valor: true, moeda: true, origem: true, criadoEm: true },
+      select: { userId: true, valor: true, moeda: true, origem: true, status: true, criadoEm: true },
     }),
     prisma.creditoCarteira.findMany({ where: filtro, select: { userId: true, tipo: true, origem: true, valor: true, criadoEm: true } }),
   ]);
@@ -118,7 +118,7 @@ export async function coletarInformes(filtro: { userId?: string; ano: number }, 
     prisma.user.findMany({ where: userId ? { id: userId } : {}, select: { id: true, ...selectIdentificacao } }),
     prisma.aplicacao.findMany({
       where: { ...doUsuario, ...noAno, status: { in: ["CONFIRMADA", "SAQUE_SOLICITADO", "RETIRADA"] } },
-      select: { userId: true, valor: true, moeda: true, origem: true, criadoEm: true },
+      select: { userId: true, valor: true, moeda: true, origem: true, status: true, criadoEm: true },
     }),
     prisma.creditoCarteira.findMany({
       where: { ...doUsuario, ...noAno },
@@ -244,7 +244,7 @@ export async function coletarInformes(filtro: { userId?: string; ano: number }, 
       if (!i) continue;
       const resumo = resumirIrt(historicos, ano, registrosNaFoccus(creditos.filter((c) => c.userId === id)));
       const conferencia = conferirIrt(resumo, aplicacoes.filter((a) => a.userId === id));
-      if (conferencia.fecha || forcado) i.irt = resumo;
+      if (conferencia.soma || forcado) i.irt = resumo;
       else i.irtPendente = true;
       comMovimento.add(id);
     }
